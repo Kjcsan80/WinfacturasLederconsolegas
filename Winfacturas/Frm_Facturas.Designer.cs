@@ -36,6 +36,8 @@ namespace Winfacturas
             this.groupBox1 = new System.Windows.Forms.GroupBox();
             this.dataGridView1 = new System.Windows.Forms.DataGridView();
             this.groupBox2 = new System.Windows.Forms.GroupBox();
+            this.chckgrid = new System.Windows.Forms.CheckBox();
+            this.btnprocesar = new System.Windows.Forms.Button();
             this.btnBuscar = new System.Windows.Forms.Button();
             this.label2 = new System.Windows.Forms.Label();
             this.label1 = new System.Windows.Forms.Label();
@@ -45,7 +47,6 @@ namespace Winfacturas
             this.lblPagina = new System.Windows.Forms.Label();
             this.btnSiguiente = new System.Windows.Forms.Button();
             this.btnAnterior = new System.Windows.Forms.Button();
-            this.btnprocesar = new System.Windows.Forms.Button();
             this.groupBox1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dataGridView1)).BeginInit();
             this.groupBox2.SuspendLayout();
@@ -61,10 +62,9 @@ namespace Winfacturas
             this.groupBox1.Controls.Add(this.dataGridView1);
             this.groupBox1.Location = new System.Drawing.Point(9, 76);
             this.groupBox1.Name = "groupBox1";
-            this.groupBox1.Size = new System.Drawing.Size(688, 254);
+            this.groupBox1.Size = new System.Drawing.Size(735, 273);
             this.groupBox1.TabIndex = 0;
             this.groupBox1.TabStop = false;
-            this.groupBox1.Text = "groupBox1";
             // 
             // dataGridView1
             // 
@@ -72,11 +72,14 @@ namespace Winfacturas
             this.dataGridView1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.dataGridView1.Location = new System.Drawing.Point(3, 16);
             this.dataGridView1.Name = "dataGridView1";
-            this.dataGridView1.Size = new System.Drawing.Size(682, 235);
+            this.dataGridView1.Size = new System.Drawing.Size(729, 254);
             this.dataGridView1.TabIndex = 0;
             // 
             // groupBox2
             // 
+            this.groupBox2.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.groupBox2.Controls.Add(this.chckgrid);
             this.groupBox2.Controls.Add(this.btnprocesar);
             this.groupBox2.Controls.Add(this.btnBuscar);
             this.groupBox2.Controls.Add(this.label2);
@@ -85,14 +88,35 @@ namespace Winfacturas
             this.groupBox2.Controls.Add(this.dtpInicio);
             this.groupBox2.Location = new System.Drawing.Point(14, 3);
             this.groupBox2.Name = "groupBox2";
-            this.groupBox2.Size = new System.Drawing.Size(683, 67);
+            this.groupBox2.Size = new System.Drawing.Size(730, 67);
             this.groupBox2.TabIndex = 1;
             this.groupBox2.TabStop = false;
             this.groupBox2.Enter += new System.EventHandler(this.groupBox2_Enter);
             // 
+            // chckgrid
+            // 
+            this.chckgrid.AutoSize = true;
+            this.chckgrid.Location = new System.Drawing.Point(9, 39);
+            this.chckgrid.Name = "chckgrid";
+            this.chckgrid.Size = new System.Drawing.Size(115, 17);
+            this.chckgrid.TabIndex = 7;
+            this.chckgrid.Text = "Seleccionar Todos";
+            this.chckgrid.UseVisualStyleBackColor = true;
+            this.chckgrid.CheckedChanged += new System.EventHandler(this.chckgrid_CheckedChanged);
+            // 
+            // btnprocesar
+            // 
+            this.btnprocesar.Location = new System.Drawing.Point(640, 40);
+            this.btnprocesar.Name = "btnprocesar";
+            this.btnprocesar.Size = new System.Drawing.Size(70, 21);
+            this.btnprocesar.TabIndex = 5;
+            this.btnprocesar.Text = "Procesar";
+            this.btnprocesar.UseVisualStyleBackColor = true;
+            this.btnprocesar.Click += new System.EventHandler(this.btnprocesar_Click);
+            // 
             // btnBuscar
             // 
-            this.btnBuscar.Location = new System.Drawing.Point(9, 38);
+            this.btnBuscar.Location = new System.Drawing.Point(640, 9);
             this.btnBuscar.Name = "btnBuscar";
             this.btnBuscar.Size = new System.Drawing.Size(75, 23);
             this.btnBuscar.TabIndex = 4;
@@ -135,12 +159,14 @@ namespace Winfacturas
             // 
             // groupBox3
             // 
+            this.groupBox3.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
             this.groupBox3.Controls.Add(this.lblPagina);
             this.groupBox3.Controls.Add(this.btnSiguiente);
             this.groupBox3.Controls.Add(this.btnAnterior);
             this.groupBox3.Location = new System.Drawing.Point(9, 355);
             this.groupBox3.Name = "groupBox3";
-            this.groupBox3.Size = new System.Drawing.Size(688, 40);
+            this.groupBox3.Size = new System.Drawing.Size(735, 40);
             this.groupBox3.TabIndex = 2;
             this.groupBox3.TabStop = false;
             this.groupBox3.Text = "Páginas";
@@ -148,17 +174,19 @@ namespace Winfacturas
             // lblPagina
             // 
             this.lblPagina.AutoSize = true;
-            this.lblPagina.Location = new System.Drawing.Point(303, 18);
+            this.lblPagina.Font = new System.Drawing.Font("Microsoft Sans Serif", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.lblPagina.Location = new System.Drawing.Point(365, 13);
             this.lblPagina.Name = "lblPagina";
-            this.lblPagina.Size = new System.Drawing.Size(35, 13);
+            this.lblPagina.Size = new System.Drawing.Size(51, 16);
             this.lblPagina.TabIndex = 3;
             this.lblPagina.Text = "label3";
             // 
             // btnSiguiente
             // 
-            this.btnSiguiente.Location = new System.Drawing.Point(392, 13);
+            this.btnSiguiente.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.btnSiguiente.Location = new System.Drawing.Point(443, 13);
             this.btnSiguiente.Name = "btnSiguiente";
-            this.btnSiguiente.Size = new System.Drawing.Size(75, 21);
+            this.btnSiguiente.Size = new System.Drawing.Size(131, 21);
             this.btnSiguiente.TabIndex = 1;
             this.btnSiguiente.Text = "Siguiente >>";
             this.btnSiguiente.UseVisualStyleBackColor = true;
@@ -166,29 +194,20 @@ namespace Winfacturas
             // 
             // btnAnterior
             // 
-            this.btnAnterior.Location = new System.Drawing.Point(186, 13);
+            this.btnAnterior.Font = new System.Drawing.Font("Microsoft Sans Serif", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.btnAnterior.Location = new System.Drawing.Point(225, 11);
             this.btnAnterior.Name = "btnAnterior";
-            this.btnAnterior.Size = new System.Drawing.Size(70, 21);
+            this.btnAnterior.Size = new System.Drawing.Size(134, 21);
             this.btnAnterior.TabIndex = 0;
             this.btnAnterior.Text = "<< Anterior";
             this.btnAnterior.UseVisualStyleBackColor = true;
             this.btnAnterior.Click += new System.EventHandler(this.btnAnterior_Click_1);
             // 
-            // btnprocesar
-            // 
-            this.btnprocesar.Location = new System.Drawing.Point(596, 39);
-            this.btnprocesar.Name = "btnprocesar";
-            this.btnprocesar.Size = new System.Drawing.Size(70, 21);
-            this.btnprocesar.TabIndex = 5;
-            this.btnprocesar.Text = "btnprocesar";
-            this.btnprocesar.UseVisualStyleBackColor = true;
-            this.btnprocesar.Click += new System.EventHandler(this.btnprocesar_Click);
-            // 
             // Frm_Facturas
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(709, 407);
+            this.ClientSize = new System.Drawing.Size(756, 407);
             this.Controls.Add(this.groupBox3);
             this.Controls.Add(this.groupBox2);
             this.Controls.Add(this.groupBox1);
@@ -221,6 +240,7 @@ namespace Winfacturas
         private System.Windows.Forms.Button btnSiguiente;
         private System.Windows.Forms.Button btnAnterior;
         private System.Windows.Forms.Button btnprocesar;
+        private System.Windows.Forms.CheckBox chckgrid;
     }
 }
 

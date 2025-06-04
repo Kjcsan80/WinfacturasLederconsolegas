@@ -13,15 +13,16 @@ using Newtonsoft.Json.Linq;
 using System.Net;
 using System.IO;
 using Newtonsoft.Json;
+using System.Configuration;
 
 namespace Winfacturas
 {
     public partial class Frm_Facturas : Form
     {
 
-        private string connectionString = "Server=localhost;Database=lederconsoledb;Uid=root;Pwd=toor";
+        private string connectionString = ConfigurationManager.AppSettings["connectionStringsql"];
         int paginaActual = 1;
-        int tamanioPagina = 10;
+        int tamanioPagina = 30;
         int totalPaginas = 1;
 
 
@@ -109,6 +110,8 @@ namespace Winfacturas
                             dataGridView1.Columns.Insert(0, chk);
 
                         }
+
+
                         //     SeleccionarCheckBoxEnDataGridView(true); // Para marcar todos
 
                         // Opcional: obtener total de páginas desde otra consulta
@@ -317,7 +320,7 @@ namespace Winfacturas
 
                           
                           };
-                    using (MySqlConnection conn = new MySqlConnection(connectionString))
+                        using (MySqlConnection conn = new MySqlConnection(connectionString))
                     {
                         conn.Open();
                         using (MySqlCommand cmd = new MySqlCommand("sp_detalle_factura_cliente", conn))
@@ -345,13 +348,19 @@ namespace Winfacturas
                         }
                     }
                         cabecera.Add("DocumentLines", listinvoice);
-                        string resultado = "";
                         cl_login cl = new cl_login();
                         var respuesta = login(cl);
                         if (respuesta != null)
                         {
                                  string res = GrabarFactura(cl, respuesta, cabecera);
-
+                                if (res != null) {
+                            // se actualiza 
+                                CambiarEstadoFactura(
+                                    System.Convert.ToInt32(row.Cells["idFactura"].Value?.ToString())
+                                    , 1
+                                    , connectionString
+                                    )
+;                               }
 
                         }
 
@@ -427,6 +436,35 @@ namespace Winfacturas
 
 
         }
+
+        private void chckgrid_CheckedChanged(object sender, EventArgs e)
+        {
+            if (chckgrid.Checked)
+            {
+                SeleccionarCheckBoxEnDataGridView(true);
+            }
+            else
+            {
+                SeleccionarCheckBoxEnDataGridView(false);
+            }
+
+        }
+
+        public void CambiarEstadoFactura(long idFactura, int nuevoEstado, string conexion)
+        {
+            using (MySqlConnection conn = new MySqlConnection(conexion))
+            {
+                conn.Open();
+                MySqlCommand cmd = new MySqlCommand("sp_actualizar_estado_factura", conn);
+                cmd.CommandType = CommandType.StoredProcedure;
+
+                cmd.Parameters.AddWithValue("@p_idfactura", idFactura);
+                cmd.Parameters.AddWithValue("@p_estado", nuevoEstado);
+
+                cmd.ExecuteNonQuery();
+            }
+        }
+
 
 
 

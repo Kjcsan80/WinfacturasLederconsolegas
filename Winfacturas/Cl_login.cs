@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Configuration;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -10,10 +11,10 @@ namespace Winfacturas
 {
     public class cl_login
     {
-        private string _user = "manager";
-        private string _password = "1234";
-        private string _url = "https://192.168.11.254:50000";
-        private string _bases = "DEMO_LEDERGERBER";
+        private string _user = ConfigurationManager.AppSettings["User"];
+        private string _password = ConfigurationManager.AppSettings["Password"];
+        private string _url = ConfigurationManager.AppSettings["Servidor"];
+        private string _bases = ConfigurationManager.AppSettings["Bases"];
         private string _sesiones = "";
 
         public string user { get => _user; set => _user = value; }

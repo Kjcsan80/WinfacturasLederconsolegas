@@ -14,6 +14,7 @@ using System.Net;
 using System.IO;
 using Newtonsoft.Json;
 using System.Configuration;
+using Winfacturas.Clases;
 
 namespace Winfacturas
 {
@@ -282,6 +283,7 @@ namespace Winfacturas
 
                 if (estaSeleccionado)
                 {
+                    string res = "";
                     // Aquí extraes los datos necesarios
                     string cliente = row.Cells["cliente"].Value?.ToString();
                     string numeroFactura = row.Cells["numerofactura"].Value?.ToString();
@@ -291,7 +293,7 @@ namespace Winfacturas
                     JArray listinvoice = new JArray();
                     JArray listcheck = new JArray();
 
-
+                    //**** Grabo factura  *****//
                     JObject cabecera = new JObject
                         {   {"DocDate",row.Cells["fecha"].Value?.ToString()},
                             {"DocDueDate",row.Cells["fecha"].Value?.ToString()},
@@ -300,27 +302,33 @@ namespace Winfacturas
                             {"DocTotal", row.Cells["valortotalfactura"].Value?.ToString()},
                             {"Comments","VENTAS" },
                             {"JournalMemo","VENTAS" },
-                            {"Series", row.Cells["Series"].Value?.ToString() },
+                            {"Series", "83" },
+                         //   {"Series", row.Cells["Series"].Value?.ToString() },
                             {"TaxDate", row.Cells["cliente"].Value?.ToString() },
                             {"FederalTaxID", row.Cells["idcliente"].Value?.ToString()},
-                            {"DiscountPercent", row.Cells["porcentajedescuento"].Value?.ToString()},
+                            {"DiscountPercent",0},
+                         //   {"DiscountPercent", row.Cells["porcentajedescuento"].Value?.ToString()},
                             {"VatSum", System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString()) },
                             {"DocTotalSys", System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString())},
                             {"FolioPrefixString","FV"},
                             {"FolioNumber",  System.Convert.ToInt32(row.Cells["folio"].Value?.ToString()) },
                             {"PayToCode", "PRINCIPAL" },
-                            {"TotalDiscount", System.Convert.ToDecimal(row.Cells["valordescuento"].Value?.ToString()) },
+                            {"TotalDiscount", 0},
+                       //     {"TotalDiscount", System.Convert.ToDecimal(row.Cells["valordescuento"].Value?.ToString()) },
                             {"U_NUM_AUTOR", row.Cells["numeroautorizacion"].Value?.ToString() },
                             {"U_Exx_IP_Pago", "01" },
                             {"U_Exx_IP_Pais", "593" },
                             {"U_tipo_comprob", "18" },
-                            {"U_DOC_DECLARABLE", "N" },
+                            {"U_DOC_DECLARABLE", "S" },
+                            {"U_EXX_PV", "Pista" },
+                            {"U_EXX_SISTEMA", "Zencillo" },
+                            {"U_SER_EST",  "001" },
+                            {"U_SER_PE", "001"}
+                            //{"U_SER_EST",  row.Cells["numerofactura"].Value?.ToString().Substring(0,3) },
+                            //{"U_SER_PE", row.Cells["numerofactura"].Value?.ToString().Substring(3,3)},
 
-
-
-                          
                           };
-                        using (MySqlConnection conn = new MySqlConnection(connectionString))
+                    using (MySqlConnection conn = new MySqlConnection(connectionString))
                     {
                         conn.Open();
                         using (MySqlCommand cmd = new MySqlCommand("sp_detalle_factura_cliente", conn))
@@ -347,24 +355,47 @@ namespace Winfacturas
                             }
                         }
                     }
-                        cabecera.Add("DocumentLines", listinvoice);
-                        cl_login cl = new cl_login();
-                        var respuesta = login(cl);
-                        if (respuesta != null)
+                    cabecera.Add("DocumentLines", listinvoice);
+                    cl_login cl = new cl_login();
+                    var respuesta = login(cl);
+                    if (respuesta != null)
                         {
-                                 string res = GrabarFactura(cl, respuesta, cabecera);
+                                res = GrabarFactura(cl, respuesta, cabecera);
                                 if (res != null) {
                             // se actualiza 
                                 CambiarEstadoFactura(
-                                    System.Convert.ToInt32(row.Cells["idFactura"].Value?.ToString())
+                                    System.Convert.ToInt32(row.Cells["idfactura"].Value?.ToString())
                                     , 1
                                     , connectionString
                                     )
 ;                               }
 
                         }
+                    //****************************************
+
+                    //*** GrabarFactura Pago ***//
+
+                    Cl_orct cabecerapago = new Cl_orct();
+                    cabecerapago.CardCode = "C" + row.Cells["idcliente"].Value?.ToString();
+                    cabecerapago.DocDate = DateTime.Parse(row.Cells["fecha"].Value?.ToString());
+                    cabecerapago.CashAccount = "11010101";
+                    cabecerapago.Series = 21;
+                    cabecerapago.TaxDate = DateTime.Parse(row.Cells["fecha"].Value?.ToString());
+                    cabecerapago.CashSum = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+                  
+                    List<cl_PaymentInvoices> lstfacturas = new List<cl_PaymentInvoices>();
+                    cl_PaymentInvoices factura = new cl_PaymentInvoices();
+                    int AbsEntry = int.Parse(res);
+                    //  int DocNum = int.Parse(oRss.Fields.Item("U_DocNum").Value.ToString());
+                    factura.DocEntry = AbsEntry;
+                    //   factura.DocNum = DocNum;
+                    factura.AppliedSys = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+                    factura.SumApplied = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+                    lstfacturas.Add(factura);
+                    string respuesta2 = GrabarPagoRecibidos(cl, respuesta, cabecerapago, lstfacturas);
 
 
+                    ///////////////////////////////////////
 
 
                     }
@@ -465,8 +496,118 @@ namespace Winfacturas
             }
         }
 
+        public string GrabarPagoRecibidos(cl_login cl, string sessionId, Cl_orct cabecera_, List<cl_PaymentInvoices> facturas_)
+        {
+            string postingUrl = cl.url + "/b1s/v1/IncomingPayments";
+            JArray listinvoice = new JArray();
+            JArray listcheck = new JArray();
+
+            foreach (var item in facturas_)
+            {
+                JObject invoice = new JObject
+                    {
+                                    { "LineNum", 0 },
+                                    { "DocEntry", item.DocEntry },
+                                 //   {"DocNum", item.DocNum },
+                                    {"SumApplied", item.SumApplied },
+                                    {"AppliedFC", 0.0},
+                                    {"AppliedSys", item.SumApplied},
+                                    {"DocRate", 0.0 },
+                                    {"DocLine", 0 },
+                                    {"InvoiceType","it_Invoice" },
+                                    {"DiscountPercent", 0.0 },
+                                    {"PaidSum", 0.0 },
+                                    {"InstallmentId", 1 },
+
+                    };
+                listinvoice.Add(invoice);
+            }
+            JObject cabecera = new JObject
+                {   {"DocType","rCustomer"},
+                    {"DocDate",cabecera_.DocDate},
+                    {"CardCode", cabecera_.CardCode},
+                    {"CashAccount", cabecera_.CashAccount },
+                    {"DocCurrency", "USD" },
+                    {"CashSum", cabecera_.CashSum },
+                  //  {"CheckAccount", null},
+                    {"TransferAccount", null },
+                    {"TransferSum", 0.0 },
+                    {"TransferDate", null },
+                    {"TransferReference", null },
+                    {"LocalCurrency", "tNO" },
+                    {"DocRate", 0.0 },
+                    {"Reference1","zencillo" },
+                    {"Reference2", null},
+                    {"CounterReference", null },
+                    {"Remarks", null },
+                    {"ApplyVAT", "tNO" },
+                    {"TaxDate",cabecera_.TaxDate },
+                    {"AttachmentEntry",cabecera_.AtcEntry },
+                    {"Series", cabecera_.Series },
+              
+              //       new JProperty("PaymentInvoices", new JArray())
+            
+                };
+            //cabecera.Add("PaymentChecks", listcheck);
+            //if (listinvoice.Count > 0)
+            //{
+            //    cabecera.Add("PaymentInvoices", listinvoice);
+            //}
+            cabecera.Add("PaymentInvoices", listinvoice);
+            try
+            {
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(postingUrl);
+                request.Method = "POST";
+                request.KeepAlive = true;
+                request.ContentType = "application/json";
+                request.Accept = "application/json";
+                request.Headers.Add("Cookie", $"B1SESSION={sessionId}");
+                request.ServerCertificateValidationCallback += (sender, certificate, chain, sslPolicyErrors) => true;
+                request.ServicePoint.Expect100Continue = false;
+                using (var streamWriter = new StreamWriter(request.GetRequestStream()))
+                {
+                    streamWriter.Write(cabecera);
+                    streamWriter.Flush();
+                    streamWriter.Close();
+                }
+                using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                {
+                    var result = "";
+                    using (var streamReader = new StreamReader(response.GetResponseStream()))
+                    {
+                        result = streamReader.ReadToEnd();
+                    }
+
+                    if (response.StatusCode == HttpStatusCode.Created)
+                    {
+                        JObject jsonObject = JObject.Parse(result);
+
+                        // Extract the meaningful values
+                        int docEntry = (int)jsonObject["DocEntry"];
+                        int docNum = (int)jsonObject["DocNum"];
+
+                        Console.WriteLine(string.Format("Pagos Recibidos added successfully with DocEntry = {0} and DocNum = {1}", docEntry, docNum));
+                        return docEntry.ToString();
+                    }
+                    else
+                    {
+                        Console.WriteLine("Failed to add Pagos Recibidos. Status code: " + response.StatusCode);
+                        return "0";
+                    }
+                }
+
+
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("An error occurred while adding the Pagos Recibidos: " + ex.Message);
+                return "0";
+
+            }
+
+        }
 
 
 
+        }
     }
-}

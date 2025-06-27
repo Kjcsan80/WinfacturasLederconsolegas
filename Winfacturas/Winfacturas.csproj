@@ -132,20 +132,24 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Cl_factura.cs" />
-    <Compile Include="Cl_login.cs" />
-    <Compile Include="Frm_Facturas.cs">
+    <Compile Include="Clases\Cl_factura.cs" />
+    <Compile Include="Clases\Cl_login.cs" />
+    <Compile Include="Clases\Cl_orct.cs" />
+    <Compile Include="Clases\Cl_payment.cs" />
+    <Compile Include="Clases\cl_PaymentChecks.cs" />
+    <Compile Include="Clases\cl_PaymentInvoices.cs" />
+    <Compile Include="Formulario\Frm_Facturas.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="Frm_Facturas.Designer.cs">
+    <Compile Include="Formulario\Frm_Facturas.Designer.cs">
       <DependentUpon>Frm_Facturas.cs</DependentUpon>
     </Compile>
-    <Compile Include="LoginRequests.cs" />
-    <Compile Include="LoginResponse.cs" />
+    <Compile Include="Clases\LoginRequests.cs" />
+    <Compile Include="Clases\LoginResponse.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="SAPCompleteInvoice.cs" />
-    <EmbeddedResource Include="Frm_Facturas.resx">
+    <Compile Include="Clases\SAPCompleteInvoice.cs" />
+    <EmbeddedResource Include="Formulario\Frm_Facturas.resx">
       <DependentUpon>Frm_Facturas.cs</DependentUpon>
     </EmbeddedResource>
     <EmbeddedResource Include="Properties\Resources.resx">

@@ -8,7 +8,6 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using MySql.Data.MySqlClient;
-using System.Data;
 using Newtonsoft.Json.Linq;
 using System.Net;
 using System.IO;
@@ -375,24 +374,84 @@ namespace Winfacturas
 
                     //*** GrabarFactura Pago ***//
 
-                    Cl_orct cabecerapago = new Cl_orct();
-                    cabecerapago.CardCode = "C" + row.Cells["idcliente"].Value?.ToString();
-                    cabecerapago.DocDate = DateTime.Parse(row.Cells["fecha"].Value?.ToString());
-                    cabecerapago.CashAccount = "11010101";
-                    cabecerapago.Series = 21;
-                    cabecerapago.TaxDate = DateTime.Parse(row.Cells["fecha"].Value?.ToString());
-                    cabecerapago.CashSum = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
-                  
-                    List<cl_PaymentInvoices> lstfacturas = new List<cl_PaymentInvoices>();
-                    cl_PaymentInvoices factura = new cl_PaymentInvoices();
-                    int AbsEntry = int.Parse(res);
-                    //  int DocNum = int.Parse(oRss.Fields.Item("U_DocNum").Value.ToString());
-                    factura.DocEntry = AbsEntry;
-                    //   factura.DocNum = DocNum;
-                    factura.AppliedSys = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
-                    factura.SumApplied = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
-                    lstfacturas.Add(factura);
-                    string respuesta2 = GrabarPagoRecibidos(cl, respuesta, cabecerapago, lstfacturas);
+
+
+
+                    //InvoiceRepository cl_pagos = new InvoiceRepository(connectionString);
+
+
+                    //var result = cl_pagos.Getpagosfacturas(System.Convert.ToInt32(row.Cells["idfactura"].Value?.ToString()));
+                    //foreach (DataRow row_ in result.Rows)
+                    //{
+                    //    Console.WriteLine($"Factura: {row_["idfactura"]}, Total: {row_["valortotalfactura"]}");
+                    //}
+
+                    if (row.Cells["formapago"].Value?.ToString() == "Efectivo")
+                    {
+
+                        Cl_orct cabecerapago = new Cl_orct();
+                        cabecerapago.CardCode = "C" + row.Cells["idcliente"].Value?.ToString();
+                        cabecerapago.DocDate = DateTime.UtcNow;
+                        cabecerapago.CashAccount = "11010101";
+                        cabecerapago.Series = 21;
+                        cabecerapago.TaxDate = DateTime.Parse(row.Cells["fecha"].Value?.ToString());
+                        cabecerapago.CashSum = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+
+                        List<cl_PaymentInvoices> lstfacturas = new List<cl_PaymentInvoices>();
+                        cl_PaymentInvoices factura = new cl_PaymentInvoices();
+                        int AbsEntry = int.Parse(res);
+                        //  int DocNum = int.Parse(oRss.Fields.Item("U_DocNum").Value.ToString());
+                        factura.DocEntry = AbsEntry;
+                        //   factura.DocNum = DocNum;
+                        factura.AppliedSys = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+                        factura.SumApplied = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+                        lstfacturas.Add(factura);
+                        string respuesta2 = GrabarPagoRecibidos(cl, respuesta, cabecerapago, lstfacturas);
+
+
+                    }
+
+                    else {
+                        if (row.Cells["formapago"].Value?.ToString() == "Tarjeta Credito")
+                        {
+
+                            Cl_orct cabecerapago = new Cl_orct();
+                            cabecerapago.CardCode = "C" + row.Cells["idcliente"].Value?.ToString();
+                            cabecerapago.DocDate = DateTime.UtcNow;
+                            cabecerapago.CashAccount = null;
+                            cabecerapago.Series = 21;
+                            cabecerapago.TaxDate = DateTime.Parse(row.Cells["fecha"].Value?.ToString());
+                            cabecerapago.CashSum = 0;
+
+                            List<cl_PaymentInvoices> lstfacturas = new List<cl_PaymentInvoices>();
+                            cl_PaymentInvoices factura = new cl_PaymentInvoices();
+                            int AbsEntry = int.Parse(res);
+                            factura.DocEntry = AbsEntry;
+                            factura.AppliedSys = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+                            factura.SumApplied = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+                            lstfacturas.Add(factura);
+
+
+                            List<CL_PaymentCreditCard> lstcreditcard = new List<CL_PaymentCreditCard>();
+                            CL_PaymentCreditCard ccard = new CL_PaymentCreditCard();
+                            ccard.CreditCard = 3; // Visa, Mastercard, etc. (según tu configuración SAP)
+                            ccard.CreditAcct = "11010301";
+                            ccard.CreditCardNumber = row.Cells["numerofactura"].Value?.ToString();
+                            ccard.CardValidUntil = DateTime.Now.AddYears(2);
+                            ccard.VoucherNum = row.Cells["numerofactura"].Value?.ToString();
+                            ccard.CreditSum = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+                            ccard.UTipoCompSRI = "18";
+                            ccard.UCxsNumVoucher = row.Cells["numerofactura"].Value?.ToString();
+                            ccard.UCxsAutVoucher = row.Cells["numerofactura"].Value?.ToString();
+                            ccard.UCxsNumLote = "L" + row.Cells["numerofactura"].Value?.ToString();
+                            lstcreditcard.Add(ccard);
+                            string respuesta2 = GrabarPagoRecibidosCreditCard(cl, respuesta, cabecerapago, lstfacturas, lstcreditcard);
+                        }
+
+
+
+
+                    }
 
 
                     ///////////////////////////////////////
@@ -542,7 +601,6 @@ namespace Winfacturas
                     {"Remarks", null },
                     {"ApplyVAT", "tNO" },
                     {"TaxDate",cabecera_.TaxDate },
-                    {"AttachmentEntry",cabecera_.AtcEntry },
                     {"Series", cabecera_.Series },
               
               //       new JProperty("PaymentInvoices", new JArray())
@@ -607,7 +665,136 @@ namespace Winfacturas
 
         }
 
+        public string GrabarPagoRecibidosCreditCard(cl_login cl, string sessionId, Cl_orct cabecera_
+            , List<cl_PaymentInvoices> facturas_
+            , List<CL_PaymentCreditCard> CreditCard_
+            )
+        {
+            string postingUrl = cl.url + "/b1s/v1/IncomingPayments";
+            JArray listinvoice = new JArray();
+            JArray listcheck = new JArray();
+            JArray listCreditcard = new JArray();
 
+            foreach (var citem in CreditCard_)
+            {
+                JObject lCreditcard = new JObject
+                {   {"CreditCard" , citem.CreditCard }, // Visa, Mastercard, etc. (según tu configuración SAP)
+                    {"CreditAcct" , citem.CreditAcct },
+                    {"CreditCardNumber" , citem.CreditCardNumber },
+                    {"CardValidUntil" , citem.CardValidUntil },
+                    {"VoucherNum" , citem.VoucherNum },
+                    {"CreditSum" , citem.CreditSum  },
+                
+                  /*  {"UCxsNumVoucher",citem.UNumVoucher },
+                    {"UCxsAutVoucher",citem.UCxsAutVoucher },
+                    {"UCxsNumLote", citem.UCxsNumLote },*/
+                   
+                };
+                listCreditcard.Add(lCreditcard);
+            }
+            
+            foreach (var item in facturas_)
+            {
+                JObject invoice = new JObject
+                    {
+                                    { "LineNum", 0 },
+                                    { "DocEntry", item.DocEntry },
+                                    {"SumApplied", item.SumApplied },
+                                    {"AppliedFC", 0.0},
+                                    {"AppliedSys", item.SumApplied},
+                                    {"DocRate", 0.0 },
+                                    {"DocLine", 0 },
+                                    {"InvoiceType","it_Invoice" },
+                                    {"DiscountPercent", 0.0 },
+                                    {"PaidSum", 0.0 },
+                                    {"InstallmentId", 1 },
+
+                    };
+                listinvoice.Add(invoice);
+            }
+
+
+
+            JObject cabecera = new JObject
+                {   {"DocType","rCustomer"},
+                    {"DocDate",cabecera_.DocDate},
+                    {"CardCode", cabecera_.CardCode},
+                    {"CashAccount", cabecera_.CashAccount },
+                    {"DocCurrency", "USD" },
+                    {"CashSum", cabecera_.CashSum },
+                  //  {"CheckAccount", null},
+                    {"TransferAccount", null },
+                    {"TransferSum", 0.0 },
+                    {"TransferDate", null },
+                    {"TransferReference", null },
+                    {"LocalCurrency", "tNO" },
+                    {"DocRate", 0.0 },
+                    {"Reference1","zencillo" },
+                    {"Reference2", null},
+                    {"CounterReference", null },
+                    {"Remarks", null },
+                    {"ApplyVAT", "tNO" },
+                    {"TaxDate",cabecera_.TaxDate },
+                    {"Series", cabecera_.Series },
+              
+              //       new JProperty("PaymentInvoices", new JArray())
+            
+                };
+            cabecera.Add("PaymentCreditCards", listCreditcard);
+            cabecera.Add("PaymentInvoices", listinvoice);
+            try
+            {
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(postingUrl);
+                request.Method = "POST";
+                request.KeepAlive = true;
+                request.ContentType = "application/json";
+                request.Accept = "application/json";
+                request.Headers.Add("Cookie", $"B1SESSION={sessionId}");
+                request.ServerCertificateValidationCallback += (sender, certificate, chain, sslPolicyErrors) => true;
+                request.ServicePoint.Expect100Continue = false;
+                using (var streamWriter = new StreamWriter(request.GetRequestStream()))
+                {
+                    streamWriter.Write(cabecera);
+                    streamWriter.Flush();
+                    streamWriter.Close();
+                }
+                using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                {
+                    var result = "";
+                    using (var streamReader = new StreamReader(response.GetResponseStream()))
+                    {
+                        result = streamReader.ReadToEnd();
+                    }
+
+                    if (response.StatusCode == HttpStatusCode.Created)
+                    {
+                        JObject jsonObject = JObject.Parse(result);
+
+                        // Extract the meaningful values
+                        int docEntry = (int)jsonObject["DocEntry"];
+                        int docNum = (int)jsonObject["DocNum"];
+
+                        Console.WriteLine(string.Format("Pagos Recibidos added successfully with DocEntry = {0} and DocNum = {1}", docEntry, docNum));
+                        return docEntry.ToString();
+                    }
+                    else
+                    {
+                        Console.WriteLine("Failed to add Pagos Recibidos. Status code: " + response.StatusCode);
+                        return "0";
+                    }
+                }
+
+
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("An error occurred while adding the Pagos Recibidos: " + ex.Message);
+                return "0";
+
+            }
 
         }
+
+
     }
+}

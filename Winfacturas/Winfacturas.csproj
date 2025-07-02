@@ -138,6 +138,7 @@
     <Compile Include="Clases\Cl_payment.cs" />
     <Compile Include="Clases\cl_PaymentChecks.cs" />
     <Compile Include="Clases\cl_PaymentInvoices.cs" />
+    <Compile Include="Clases\InvoiceRepository.cs" />
     <Compile Include="Formulario\Frm_Facturas.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -161,6 +162,7 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
+    <Compile Include="Clases\CL_PaymentCreditCard.cs" />
     <None Include="packages.config" />
     <None Include="Properties\Settings.settings">
       <Generator>SettingsSingleFileGenerator</Generator>

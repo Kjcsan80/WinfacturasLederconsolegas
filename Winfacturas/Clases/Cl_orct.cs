@@ -11,6 +11,7 @@ namespace Winfacturas.Clases
 
 
         private DateTime _DocDate;
+       
         private string _CardCode = "";
         private string _CheckAccount = "";
         private DateTime _TaxDate;

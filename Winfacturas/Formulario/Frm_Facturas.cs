@@ -60,6 +60,7 @@ namespace Winfacturas
             LimpiarDataGridView();
             paginaActual = 1;
             CargarFacturas();
+
         }
 
         private void btnAnterior_Click(object sender, EventArgs e)

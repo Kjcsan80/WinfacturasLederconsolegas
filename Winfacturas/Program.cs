@@ -9,7 +9,7 @@ namespace Winfacturas
     static class Program
     {
         /// <summary>
-        /// Punto de entrada principal para la aplicación.
+        /// Punto de entrada principal para la aplicación.22072025
         /// </summary>
         [STAThread]
         static void Main()

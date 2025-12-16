@@ -1,19 +1,38 @@
-﻿using System;
+﻿using Lederconsole.Modelos;
+using Microsoft.IdentityModel.Abstractions;
+using Microsoft.TeamFoundation.TestManagement.WebApi;
+using MySql.Data.MySqlClient;
+using Mysqlx.Cursor;
+using MySqlX.XDevAPI;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using RestSharp;
+using Spire.Xls.Core;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Forms;
-using MySql.Data.MySqlClient;
-using Newtonsoft.Json.Linq;
-using System.Net;
-using System.IO;
-using Newtonsoft.Json;
 using System.Configuration;
+using System.Data;
+using System.Data.SqlClient;
+using System.Diagnostics.Eventing.Reader;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.UI.WebControls;
+using System.Windows.Forms;
 using Winfacturas.Clases;
+
+using static System.Windows.Forms.VisualStyles.VisualStyleElement;
+using static System.Windows.Forms.VisualStyles.VisualStyleElement.ListView;
+using TextBox = System.Windows.Forms.TextBox;
+
 
 namespace Winfacturas
 {
@@ -21,73 +40,156 @@ namespace Winfacturas
     {
 
         private string connectionString = ConfigurationManager.AppSettings["connectionStringsql"];
+        private string connectionStringSql = ConfigurationManager.AppSettings["connectionStringsql"];
+        private const int MAX_CONCURRENT_PAGOS = 3;
+        private CancellationTokenSource _pagosCts;
+
+
+        private readonly cl_login _conexion;
+        private readonly Login_ _login;
+        private readonly clmysqlBusinessInvoices _bpmysql;
+
+
         int paginaActual = 1;
-        int tamanioPagina = 30;
+        int tamanioPagina =30;
+        int paginas = 0;
+
+                
+
         int totalPaginas = 1;
 
 
         public Frm_Facturas()
         {
+            cl_login _conexion = new cl_login();
+            clmysqlBusinessInvoices _bpmysql = new clmysqlBusinessInvoices();
+
+
             InitializeComponent();
+
+
         }
 
         private void Frm_Facturas_Load(object sender, EventArgs e)
         {
-            //  CargarDatosFactura();
+            var opciones = new List<EmpresaOption>
+            {
+                new EmpresaOption { Codigo = "1", Nombre = "Empresa ICG" },
+                new EmpresaOption { Codigo = "0", Nombre = "Empresa zencillo" },
+                //new EmpresaOption { Codigo = "T", Nombre = "Todas las Empresas" }
+            };
+
+            var opciones2 = new List<DocumentosOption>
+            {
+                new DocumentosOption { Codigo = "1", Nombre = "Notas de Credito" },
+                new DocumentosOption { Codigo = "0", Nombre = "Factura" },
+                new DocumentosOption   { Codigo = "2", Nombre = "Ordenes" },
+                 new DocumentosOption   { Codigo = "3", Nombre = "Pagos" },
+            };
+
+
+            var opciones3 = new List<DocumentosOption>
+            {
+                new DocumentosOption { Codigo = "0", Nombre = "" },
+                new DocumentosOption { Codigo = "1", Nombre = "EFECTIVO" },
+                new DocumentosOption { Codigo = "2", Nombre = "TARJETA" },
+                new DocumentosOption   { Codigo = "3", Nombre = "RAPPI" },
+            };
+
+            cbempresa.DataSource = opciones;
+            cbempresa.DisplayMember = "Nombre"; // Lo que se muestra
+            cbempresa.ValueMember = "Codigo";   // El valo
+            cbempresa.SelectedValue = "0";
+
+            cbdocumentos.DataSource = opciones2;
+            cbdocumentos.DisplayMember = "Nombre"; // Lo que se muestra
+            cbdocumentos.ValueMember = "Codigo";   // El valo
+            cbdocumentos.SelectedValue = "0";
+
+
+            this.cboformapago.DataSource = opciones3;
+            cbdocumentos.DisplayMember = "Nombre"; // Lo que se muestra
+            cbdocumentos.ValueMember = "Codigo";   // El valo
+            cbdocumentos.SelectedValue = "";
+
+
+            progressBarFacturas.Visible = false;
+            lblProgresoFacturas.Visible = false;
+            lblProgresoFacturas.Text = "";
+
+
         }
 
 
 
 
-        private void groupBox2_Enter(object sender, EventArgs e)
-        {
-
-        }
-
-        private void dateTimePicker2_ValueChanged(object sender, EventArgs e)
-        {
-
-        }
-
-        //private void btnBuscar_Click(object sender, EventArgs e)
-        //{
-        //    BuscarFacturasPorFechas();
-        //}
 
 
-        private void btnBuscar_Click(object sender, EventArgs e)
+
+        private async Task btnBuscar_ClickAsync(object sender, EventArgs e)
         {
             LimpiarDataGridView();
-            paginaActual = 1;
-            CargarFacturas();
+            // CargarResumen();
+            await CargarResumenSqlAsync(6);
+            switch (cbdocumentos.SelectedValue.ToString())
+                {
+                        case "0":
+                                paginaActual = 1;
+                                CargarFacturas();
+                                break;
+                        case "1":
+                                paginaActual = 1;
+                                CargarNotasCredito();
+                                break;
+                        default:
+                                paginaActual = 1;
+                                this.CargarOrdenes();
+                             break;
+                }
+
+          
+           
 
         }
 
         private void btnAnterior_Click(object sender, EventArgs e)
         {
-            if (paginaActual > 1)
+            if (cbdocumentos.SelectedValue.ToString() == "0")
             {
-                paginaActual--;
-                CargarFacturas();
+                if (paginaActual > 1)
+                {
+                    paginaActual--;
+                    CargarFacturas();
+                }
+
             }
+            else {
+
+                if (paginaActual > 1)
+                {
+                    paginaActual--;
+                    CargarNotasCredito();
+                }
+
+            }
+                
         }
-
-
-
 
 
         private void CargarFacturas()
         {
             using (MySqlConnection conn = new MySqlConnection(connectionString))
-            {
-                using (MySqlCommand cmd = new MySqlCommand("sp_consultar_facturas_paginadas", conn))
+            {   using (MySqlCommand cmd = new MySqlCommand("sp_consultar_facturas_paginada_icg", conn))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
 
                     cmd.Parameters.AddWithValue("@fecha_inicio", dtpInicio.Value.Date);
                     cmd.Parameters.AddWithValue("@fecha_fin", dtpFin.Value.Date);
-                    //    cmd.Parameters.AddWithValue("@cliente_nombre", string.IsNullOrWhiteSpace(txtCliente.Text) ? null : txtCliente.Text.Trim());
-                    //   cmd.Parameters.AddWithValue("@estado_factura", cmbEstado.SelectedItem.ToString() == "Todos" ? null : cmbEstado.SelectedItem.ToString());
+
+           
+                    cmd.Parameters.AddWithValue("@empresa",this.cbempresa.SelectedValue);
+                    cmd.Parameters.AddWithValue("@cliente_nombre",  DBNull.Value );
+
                     cmd.Parameters.AddWithValue("@pagina", paginaActual);
                     cmd.Parameters.AddWithValue("@tamanio_pagina", tamanioPagina);
 
@@ -99,30 +201,26 @@ namespace Winfacturas
                         da.Fill(dt);
                         dataGridView1.DataSource = dt;
 
-                        // Agrega columna con checkbox si no existe
+                        // Columna checkbox si no existe
                         if (!dataGridView1.Columns.Contains("Seleccionar"))
                         {
                             DataGridViewCheckBoxColumn chk = new DataGridViewCheckBoxColumn();
                             chk.Name = "Seleccionar";
                             chk.HeaderText = "✔";
                             chk.Width = 30;
-
-
                             dataGridView1.Columns.Insert(0, chk);
-
                         }
 
-
-                        //     SeleccionarCheckBoxEnDataGridView(true); // Para marcar todos
-
-                        // Opcional: obtener total de páginas desde otra consulta
+                        // Calcular total de páginas
                         if (dt.Rows.Count > 0)
                         {
                             int totalRegistros = Convert.ToInt32(dt.Rows[0]["total_registros"]);
                             totalPaginas = (int)Math.Ceiling(totalRegistros / (double)tamanioPagina);
                         }
-
-
+                        else
+                        {
+                            totalPaginas = 1;
+                        }
 
                         lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
                         btnAnterior.Enabled = paginaActual > 1;
@@ -136,23 +234,643 @@ namespace Winfacturas
             }
         }
 
-        private void btnSiguiente_Click_1(object sender, EventArgs e)
+
+
+        private async Task CargarFacturasAsync()
         {
-            if (paginaActual < totalPaginas)
+            string formaPago = cboformapago.SelectedValue?.ToString();
+            DateTime fechaEmisionFin;
+            DateTime fechaEmisionIni = dtpInicio.Value.Date;
+
+
+        
+            if (int.TryParse(txtpaginas.Text, out tamanioPagina))
             {
-                paginaActual++;
-                CargarFacturas();
+             //   MessageBox.Show("Número de páginas: " + tamanioPagina);
+            }
+            else
+            {
+                MessageBox.Show("Ingrese un valor numérico válido.");
+            }
+
+
+
+
+
+            if (cbempresa.SelectedValue == "0")
+            {
+                fechaEmisionFin = dtpFin.Value.Date.AddDays(1).AddHours(7).AddSeconds(-1); // más limpio: 23:59:59
+            }
+            else {
+                 fechaEmisionFin = dtpFin.Value.Date.AddDays(1).AddSeconds(-1);
+
+            }
+                using (SqlConnection conn = new SqlConnection(connectionStringSql))
+                using (SqlCommand cmd = new SqlCommand("sp_consultar_facturas_paginada_icg", conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.AddWithValue("@fecha_inicio", fechaEmisionIni);
+                    cmd.Parameters.AddWithValue("@fecha_fin", fechaEmisionFin);
+                    cmd.Parameters.AddWithValue("@empresa", cbempresa.SelectedValue);
+                    cmd.Parameters.AddWithValue("@forma_pago", string.IsNullOrEmpty(formaPago) ? (object)DBNull.Value : formaPago);
+                    cmd.Parameters.AddWithValue("@cliente_nombre", DBNull.Value);
+                    cmd.Parameters.AddWithValue("@pagina", paginaActual);
+                    cmd.Parameters.AddWithValue("@tamanio_pagina", tamanioPagina);
+
+                    try
+                    {
+                        await conn.OpenAsync();
+
+                        DataTable dt = new DataTable();
+                        using (SqlDataAdapter da = new SqlDataAdapter(cmd))
+                        {
+                            await Task.Run(() => da.Fill(dt)); // evita bloquear UI
+                        }
+
+                        // ⚙️ CONFIGURACIÓN GENERAL DEL GRID
+                        dataGridView1.DataSource = dt;
+
+
+
+                        dataGridView1.AllowUserToAddRows = false;
+                        dataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+                        dataGridView1.ReadOnly = false; // 🔓 habilita edición general
+                        dataGridView1.EditMode = DataGridViewEditMode.EditOnEnter;
+
+                        // ✅ Agregar checkbox solo si no existe
+                        if (dataGridView1.Columns["Seleccionar"] == null)
+                        {
+                            DataGridViewCheckBoxColumn chk = new DataGridViewCheckBoxColumn
+                            {
+                                Name = "Seleccionar",
+                                HeaderText = "✔",
+                                Width = 35,
+                                TrueValue = true,
+                                FalseValue = false,
+                                ThreeState = false,
+                                ReadOnly = false
+                            };
+                            dataGridView1.Columns.Insert(0, chk);
+                        }
+
+                        // 🔒 Solo el checkbox editable
+                        foreach (DataGridViewColumn col in dataGridView1.Columns)
+                            col.ReadOnly = col.Name != "Seleccionar";
+
+                        // 🔄 Forzar confirmación inmediata del clic en checkbox
+                        dataGridView1.CurrentCellDirtyStateChanged -= DataGridView1_CurrentCellDirtyStateChanged;
+                        dataGridView1.CurrentCellDirtyStateChanged += DataGridView1_CurrentCellDirtyStateChanged;
+
+                        // 📄 Calcular total de páginas
+                        if (dt.Rows.Count > 0 && dt.Columns.Contains("total_registros"))
+                        {
+                            int totalRegistros = Convert.ToInt32(dt.Rows[0]["total_registros"]);
+                            totalPaginas = (int)Math.Ceiling(totalRegistros / (double)tamanioPagina);
+                        }
+                        else
+                        {
+                            totalPaginas = 1;
+                        }
+
+                        lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
+                        btnAnterior.Enabled = paginaActual > 1;
+                        btnSiguiente.Enabled = paginaActual < totalPaginas;
+                    }
+                    catch (SqlException sqlEx)
+                    {
+                        MessageBox.Show($"Error SQL: {sqlEx.Message}", "Error SQL", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show($"Error general: {ex.Message}", "Error general", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+        }
+
+        private void DataGridView1_CurrentCellDirtyStateChanged(object sender, EventArgs e)
+        {
+            if (dataGridView1.IsCurrentCellDirty)
+            {
+                dataGridView1.CommitEdit(DataGridViewDataErrorContexts.Commit);
             }
         }
 
-        private void btnAnterior_Click_1(object sender, EventArgs e)
+
+
+
+
+        private void CargarNotasCredito()
         {
-            if (paginaActual > 1)
+            using (MySqlConnection conn = new MySqlConnection(connectionString))
             {
-                paginaActual--;
-                CargarFacturas();
+                using (MySqlCommand cmd = new MySqlCommand("sp_consultar_nc_paginada_icg", conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+
+                    cmd.Parameters.AddWithValue("@fecha_inicio", dtpInicio.Value.Date);
+                    cmd.Parameters.AddWithValue("@fecha_fin", dtpFin.Value.Date);
+
+
+                    cmd.Parameters.AddWithValue("@empresa", this.cbempresa.SelectedValue);
+                    cmd.Parameters.AddWithValue("@cliente_nombre", DBNull.Value);
+
+                    cmd.Parameters.AddWithValue("@pagina", paginaActual);
+                    cmd.Parameters.AddWithValue("@tamanio_pagina", tamanioPagina);
+
+                    try
+                    {
+                        conn.Open();
+                        DataTable dt = new DataTable();
+                        MySqlDataAdapter da = new MySqlDataAdapter(cmd);
+                        da.Fill(dt);
+                        dataGridView1.DataSource = dt;
+
+                        // Columna checkbox si no existe
+                        if (!dataGridView1.Columns.Contains("Seleccionar"))
+                        {
+                            DataGridViewCheckBoxColumn chk = new DataGridViewCheckBoxColumn();
+                            chk.Name = "Seleccionar";
+                            chk.HeaderText = "✔";
+                            chk.Width = 30;
+                            dataGridView1.Columns.Insert(0, chk);
+                        }
+
+                        // Calcular total de páginas
+                        if (dt.Rows.Count > 0)
+                        {
+                            int totalRegistros = Convert.ToInt32(dt.Rows[0]["total_registros"]);
+                            totalPaginas = (int)Math.Ceiling(totalRegistros / (double)tamanioPagina);
+                        }
+                        else
+                        {
+                            totalPaginas = 1;
+                        }
+
+                        lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
+                        btnAnterior.Enabled = paginaActual > 1;
+                        btnSiguiente.Enabled = paginaActual < totalPaginas;
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("Error: " + ex.Message);
+                    }
+                }
             }
         }
+        private async Task CargarNotasCreditoAsync()
+        {
+            // Validaciones previas
+            if (dtpFin.Value.Date < dtpInicio.Value.Date)
+            {
+                MessageBox.Show("La fecha final no puede ser menor que la fecha inicial.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (cbempresa.SelectedValue == null)
+            {
+                MessageBox.Show("Debe seleccionar una empresa.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using (SqlConnection conn = new SqlConnection(connectionStringSql))
+            using (SqlCommand cmd = new SqlCommand("sp_consultar_nc_paginada_icg", conn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+
+                cmd.Parameters.AddWithValue("@fecha_inicio", dtpInicio.Value.Date);
+                cmd.Parameters.AddWithValue("@fecha_fin", dtpFin.Value.Date);
+                cmd.Parameters.AddWithValue("@empresa", cbempresa.SelectedValue);
+                cmd.Parameters.AddWithValue("@cliente_nombre", DBNull.Value);
+                cmd.Parameters.AddWithValue("@pagina", paginaActual);
+                cmd.Parameters.AddWithValue("@tamanio_pagina", tamanioPagina);
+
+                try
+                {
+                    await conn.OpenAsync();
+
+                    DataTable dt = new DataTable();
+                    using (SqlDataAdapter da = new SqlDataAdapter(cmd))
+                    {
+                        await Task.Run(() => da.Fill(dt)); // evita bloquear la UI
+                    }
+
+
+                    dataGridView1.DataSource = dt;
+
+
+
+                    dataGridView1.AllowUserToAddRows = false;
+                    dataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+                    dataGridView1.ReadOnly = false; // 🔓 habilita edición general
+                    dataGridView1.EditMode = DataGridViewEditMode.EditOnEnter;
+
+                    // ✅ Agregar checkbox solo si no existe
+                    if (dataGridView1.Columns["Seleccionar"] == null)
+                    {
+                        DataGridViewCheckBoxColumn chk = new DataGridViewCheckBoxColumn
+                        {
+                            Name = "Seleccionar",
+                            HeaderText = "✔",
+                            Width = 35,
+                            TrueValue = true,
+                            FalseValue = false,
+                            ThreeState = false,
+                            ReadOnly = false
+                        };
+                        dataGridView1.Columns.Insert(0, chk);
+                    }
+
+                    // 🔒 Solo el checkbox editable
+                    foreach (DataGridViewColumn col in dataGridView1.Columns)
+                        col.ReadOnly = col.Name != "Seleccionar";
+
+                    // 🔄 Forzar confirmación inmediata del clic en checkbox
+                    dataGridView1.CurrentCellDirtyStateChanged -= DataGridView1_CurrentCellDirtyStateChanged;
+                    dataGridView1.CurrentCellDirtyStateChanged += DataGridView1_CurrentCellDirtyStateChanged;
+
+                    // 📄 Calcular total de páginas
+                    if (dt.Rows.Count > 0 && dt.Columns.Contains("total_registros"))
+                    {
+                        int totalRegistros = Convert.ToInt32(dt.Rows[0]["total_registros"]);
+                        totalPaginas = (int)Math.Ceiling(totalRegistros / (double)tamanioPagina);
+                    }
+                    else
+                    {
+                        totalPaginas = 1;
+                    }
+
+
+
+
+
+                    //dataGridView1.DataSource = dt;
+
+                    //// Agregar columna de selección si no existe
+                    //if (dataGridView1.Columns["Seleccionar"] == null)
+                    //{
+                    //    DataGridViewCheckBoxColumn chk = new DataGridViewCheckBoxColumn
+                    //    {
+                    //        Name = "Seleccionar",
+                    //        HeaderText = "✔",
+                    //        Width = 30
+                    //    };
+                    //    dataGridView1.Columns.Insert(0, chk);
+                    //}
+
+                    //// Calcular total de páginas
+                    //if (dt.Rows.Count > 0)
+                    //{
+                    //    int totalRegistros = Convert.ToInt32(dt.Rows[0]["total_registros"]);
+                    //    totalPaginas = (int)Math.Ceiling(totalRegistros / (double)tamanioPagina);
+                    //}
+                    //else
+                    //{
+                    //    totalPaginas = 1;
+                    //    MessageBox.Show("No se encontraron notas de crédito en el rango seleccionado.", "Información", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    //}
+
+                    lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
+                    btnAnterior.Enabled = paginaActual > 1;
+                    btnSiguiente.Enabled = paginaActual < totalPaginas;
+                }
+                catch (SqlException sqlEx)
+                {
+                    MessageBox.Show($"Error SQL Server: {sqlEx.Message}", "Error de base de datos", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Error general: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
+        private void CargarOrdenes()
+        {
+            using (MySqlConnection conn = new MySqlConnection(connectionString))
+            {
+                using (MySqlCommand cmd = new MySqlCommand("sp_GetOrdenesdeVentasPorRango", conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+
+                    // ✅ Conversión correcta de fecha a 'yyyymmdd'
+                    cmd.Parameters.AddWithValue("@p_fechaInicio", dtpInicio.Value.ToString("yyyyMMdd"));
+                    cmd.Parameters.AddWithValue("@p_fechaFin", dtpFin.Value.ToString("yyyyMMdd"));
+
+                    try
+                    {
+                        conn.Open();
+                        DataTable dt = new DataTable();
+                        MySqlDataAdapter da = new MySqlDataAdapter(cmd);
+                        da.Fill(dt);
+
+                        dataGridView1.DataSource = dt;
+
+                        // ✅ Agregar checkbox si no existe
+                        if (!dataGridView1.Columns.Contains("Seleccionar"))
+                        {
+                            DataGridViewCheckBoxColumn chk = new DataGridViewCheckBoxColumn();
+                            chk.Name = "Seleccionar";
+                            chk.HeaderText = "✔";
+                            chk.Width = 30;
+                            dataGridView1.Columns.Insert(0, chk);
+                        }
+
+                        // 🔹 Si no tienes paginación, usar valor fijo
+                        totalPaginas = 1;
+                        lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
+                        btnAnterior.Enabled = false;
+                        btnSiguiente.Enabled = false;
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("Error: " + ex.Message);
+                    }
+                }
+            }
+        }
+        private async Task CargarOrdenesAsync()
+        {
+            // ✅ Validar fechas antes de ejecutar
+            if (dtpFin.Value.Date < dtpInicio.Value.Date)
+            {
+                MessageBox.Show("La fecha final no puede ser menor que la fecha inicial.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using (SqlConnection conn = new SqlConnection(connectionStringSql))
+            using (SqlCommand cmd = new SqlCommand("sp_GetOrdenesdeVentasPorRango", conn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                //cmd.Parameters.AddWithValue("@p_fechaInicio", dtpInicio.Value.Date);
+                //cmd.Parameters.AddWithValue("@p_fechaFin", dtpFin.Value.Date);
+                cmd.Parameters.AddWithValue("@p_fechaInicio", dtpInicio.Value.ToString("yyyyMMdd"));
+                cmd.Parameters.AddWithValue("@p_fechaFin", dtpFin.Value.ToString("yyyyMMdd"));
+                try
+                {
+                    await conn.OpenAsync();
+
+                    DataTable dt = new DataTable();
+                    using (SqlDataAdapter da = new SqlDataAdapter(cmd))
+                    {
+                        // Cargar los datos en segundo plano
+                        await Task.Run(() => da.Fill(dt));
+                    }
+
+
+                    dataGridView1.DataSource = dt;
+
+
+
+                    dataGridView1.AllowUserToAddRows = false;
+                    dataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+                    dataGridView1.ReadOnly = false; // 🔓 habilita edición general
+                    dataGridView1.EditMode = DataGridViewEditMode.EditOnEnter;
+
+                    // ✅ Agregar checkbox solo si no existe
+                    if (dataGridView1.Columns["Seleccionar"] == null)
+                    {
+                        DataGridViewCheckBoxColumn chk = new DataGridViewCheckBoxColumn
+                        {
+                            Name = "Seleccionar",
+                            HeaderText = "✔",
+                            Width = 35,
+                            TrueValue = true,
+                            FalseValue = false,
+                            ThreeState = false,
+                            ReadOnly = false
+                        };
+                        dataGridView1.Columns.Insert(0, chk);
+                    }
+
+                    // 🔒 Solo el checkbox editable
+                    foreach (DataGridViewColumn col in dataGridView1.Columns)
+                        col.ReadOnly = col.Name != "Seleccionar";
+
+                    // 🔄 Forzar confirmación inmediata del clic en checkbox
+                    dataGridView1.CurrentCellDirtyStateChanged -= DataGridView1_CurrentCellDirtyStateChanged;
+                    dataGridView1.CurrentCellDirtyStateChanged += DataGridView1_CurrentCellDirtyStateChanged;
+
+                    // 📄 Calcular total de páginas
+                    if (dt.Rows.Count > 0 && dt.Columns.Contains("total_registros"))
+                    {
+                        int totalRegistros = Convert.ToInt32(dt.Rows[0]["total_registros"]);
+                        totalPaginas = (int)Math.Ceiling(totalRegistros / (double)tamanioPagina);
+                    }
+                    else
+                    {
+                        totalPaginas = 1;
+                    }
+
+
+
+           
+
+             
+                    lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
+                    btnAnterior.Enabled = false;
+                    btnSiguiente.Enabled = false;
+
+                    // ⚠️ Mostrar mensaje si no hay resultados
+                    if (dt.Rows.Count == 0)
+                    {
+                        MessageBox.Show("No se encontraron órdenes en el rango de fechas seleccionado.", "Información", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                }
+                catch (SqlException sqlEx)
+                {
+                    MessageBox.Show($"Error SQL Server: {sqlEx.Message}", "Error de base de datos", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Error general: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        
+        }
+
+
+        private async Task CargarPagosAsync()
+        {
+            DateTime fechaEmisionFin;
+            DateTime fechaEmisionIni = dtpInicio.Value.Date;
+
+
+            // ✅ Validar fechas antes de ejecutar
+            if (dtpFin.Value.Date < dtpInicio.Value.Date)
+            {
+                MessageBox.Show("La fecha final no puede ser menor que la fecha inicial.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+
+            if (cbempresa.SelectedValue == "0")
+            {
+                fechaEmisionFin = dtpFin.Value.Date.AddDays(1).AddHours(7).AddSeconds(-1); // más limpio: 23:59:59
+            }
+            else
+            {
+                fechaEmisionFin = dtpFin.Value.Date.AddDays(1).AddSeconds(-1);
+
+            }
+
+            using (SqlConnection conn = new SqlConnection(connectionStringSql))
+            using (SqlCommand cmd = new SqlCommand("sp_obtener_pagos_de_facturas", conn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.AddWithValue("@empresa", cbempresa.SelectedValue);
+                cmd.Parameters.AddWithValue("@fecha_inicio", fechaEmisionIni);
+                cmd.Parameters.AddWithValue("@fecha_fin", fechaEmisionFin);
+
+                try
+                {
+                    await conn.OpenAsync();
+
+                    DataTable dt = new DataTable();
+                    using (SqlDataAdapter da = new SqlDataAdapter(cmd))
+                    {
+                        // Cargar los datos en segundo plano
+                        await Task.Run(() => da.Fill(dt));
+                    }
+
+
+                    dataGridView1.DataSource = dt;
+
+
+
+                    dataGridView1.AllowUserToAddRows = false;
+                    dataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+                    dataGridView1.ReadOnly = false; // 🔓 habilita edición general
+                    dataGridView1.EditMode = DataGridViewEditMode.EditOnEnter;
+
+                    // ✅ Agregar checkbox solo si no existe
+                    if (dataGridView1.Columns["Seleccionar"] == null)
+                    {
+                        DataGridViewCheckBoxColumn chk = new DataGridViewCheckBoxColumn
+                        {
+                            Name = "Seleccionar",
+                            HeaderText = "✔",
+                            Width = 35,
+                            TrueValue = true,
+                            FalseValue = false,
+                            ThreeState = false,
+                            ReadOnly = false
+                        };
+                        dataGridView1.Columns.Insert(0, chk);
+                    }
+
+                    // 🔒 Solo el checkbox editable
+                    foreach (DataGridViewColumn col in dataGridView1.Columns)
+                        col.ReadOnly = col.Name != "Seleccionar";
+
+                    // 🔄 Forzar confirmación inmediata del clic en checkbox
+                    dataGridView1.CurrentCellDirtyStateChanged -= DataGridView1_CurrentCellDirtyStateChanged;
+                    dataGridView1.CurrentCellDirtyStateChanged += DataGridView1_CurrentCellDirtyStateChanged;
+
+                    // 📄 Calcular total de páginas
+                    if (dt.Rows.Count > 0 && dt.Columns.Contains("total_registros"))
+                    {
+                        int totalRegistros = Convert.ToInt32(dt.Rows[0]["total_registros"]);
+                        totalPaginas = (int)Math.Ceiling(totalRegistros / (double)tamanioPagina);
+                    }
+                    else
+                    {
+                        totalPaginas = 1;
+                    }
+
+
+
+
+
+
+                    lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
+                    btnAnterior.Enabled = false;
+                    btnSiguiente.Enabled = false;
+
+                    // ⚠️ Mostrar mensaje si no hay resultados
+                    if (dt.Rows.Count == 0)
+                    {
+                        MessageBox.Show("No se encontraron órdenes en el rango de fechas seleccionado.", "Información", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                }
+                catch (SqlException sqlEx)
+                {
+                    MessageBox.Show($"Error SQL Server: {sqlEx.Message}", "Error de base de datos", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Error general: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+
+        }
+
+
+       
+        private async void btnSiguiente_Click_1(object sender, EventArgs e)
+        {
+            if (paginaActual >= totalPaginas) return; // Evita exceder el total
+
+            paginaActual++;
+
+            string tipoDoc = cbdocumentos.SelectedValue.ToString();
+
+            try
+            {
+                if (tipoDoc == "0") // Facturas
+                {
+                    await CargarFacturasAsync();
+                }
+                else if (tipoDoc == "1") // Notas de crédito
+                {
+                    await CargarNotasCreditoAsync();
+                }
+                else // Otros documentos
+                {
+                    await CargarOrdenesAsync();
+                }
+
+                lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
+                btnAnterior.Enabled = paginaActual > 1;
+                btnSiguiente.Enabled = paginaActual < totalPaginas;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error al cargar página {paginaActual}: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+        private async void btnAnterior_Click_1(object sender, EventArgs e)
+        {
+            if (paginaActual <= 1) return; // Evita decrementar por debajo de 1
+
+            paginaActual--;
+
+            string tipoDoc = cbdocumentos.SelectedValue.ToString();
+
+            try
+            {
+                if (tipoDoc == "0") // Facturas
+                {
+                    await CargarFacturasAsync();
+                }
+                else if (tipoDoc == "1") // Notas de crédito
+                {
+                    await CargarNotasCreditoAsync();
+                }
+                else // Otros documentos (Órdenes, por ejemplo)
+                {
+                    await CargarOrdenesAsync();
+                }
+
+                lblPagina.Text = $"Página {paginaActual} de {totalPaginas}";
+                btnAnterior.Enabled = paginaActual > 1;
+                btnSiguiente.Enabled = paginaActual < totalPaginas;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error al cargar página {paginaActual}: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
 
         private void SeleccionarCheckBoxEnDataGridView(bool seleccionarTodo = true)
         {
@@ -180,9 +898,139 @@ namespace Winfacturas
         private void LimpiarDataGridView()
         {
             dataGridView1.DataSource = null;
-            dataGridView1.Columns.Clear();
-            dataGridView1.Rows.Clear();
+            dgvpista.DataSource = null;
+            dgvformapago.DataSource = null;
         }
+
+
+        private void CargarResumen()
+        {
+
+            using (MySqlConnection conn = new MySqlConnection(connectionString))
+            {
+                using (MySqlCommand cmd = new MySqlCommand("sp_ResumenFacturas", conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+
+                    cmd.Parameters.AddWithValue("@p_fecha_inicio", dtpInicio.Value.Date);
+                    cmd.Parameters.AddWithValue("@p_fecha_fin", dtpFin.Value.Date);
+                    cmd.Parameters.AddWithValue("@p_empresa", DBNull.Value);
+                    cmd.Parameters.AddWithValue("@p_cliente_nombre", DBNull.Value);
+                    cmd.Parameters.AddWithValue("@p_tipo_resumen", 6);
+               
+
+                    try
+                    {
+                        conn.Open();
+                        DataTable dt = new DataTable();
+                        MySqlDataAdapter da = new MySqlDataAdapter(cmd);
+                        da.Fill(dt);
+
+                        if (dt.Rows.Count > 0)
+                        {
+
+                            foreach (DataRow row in dt.Rows)
+                            {
+
+                                string tipo = row[0].ToString(); // Replace with actual column name
+
+                                switch (tipo)
+                                {
+                                    case "TOTAL GENERAL":
+                                        lblFactura.Text = row[4].ToString();
+                                        break;
+                                    case "FACTURAS NORMALES":
+                                        lblfaczencillo.Text = row[4].ToString();
+                                        break;
+                                    case "FACTURAS ICG":
+                                        lblfacICG.Text = row[4].ToString();
+                                        break;
+
+                                    default:
+                                        lblfacnc.Text = row[4].ToString();
+                                        break;
+                                }
+
+                            }
+
+                        }
+
+                          
+                        
+                        // lblFactura.Text = (string)dt.Rows[0]["total_registros"];
+
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("Error: " + ex.Message);
+                    }
+                }
+            }
+
+
+
+
+        }
+
+
+        private async Task CargarResumenSqlAsync(int tiporesumen)
+        {
+            try
+            {
+                using (SqlConnection conn = new SqlConnection(connectionStringSql))
+                using (SqlCommand cmd = new SqlCommand("sp_ResumenFacturas_", conn))
+                {
+                  //  DateTime fechaInicio = dtpInicio.Value.Date; // 00:00:00
+                  //  DateTime fechaFin = dtpFin.Value.Date;       // 23:59:59 si fuera DATETIME
+                    string fechaEmisionIni = dtpInicio.Value.Date.ToString("yyyy-MM-dd") + "T00:00:00";
+                    string fechaEmisionFin = dtpFin.Value.Date.ToString("yyyy-MM-dd") + "T23:59:59";
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.AddWithValue("@p_fecha_inicio", fechaEmisionIni);
+                    cmd.Parameters.AddWithValue("@p_fecha_fin", fechaEmisionFin);
+                    cmd.Parameters.AddWithValue("@p_empresa", DBNull.Value);
+                    cmd.Parameters.AddWithValue("@p_cliente_nombre", DBNull.Value);
+                    cmd.Parameters.AddWithValue("@p_tipo_resumen", tiporesumen);
+
+                    await conn.OpenAsync();
+
+                    using (SqlDataReader reader = await cmd.ExecuteReaderAsync())
+                    {
+                        if (tiporesumen == 6) // resumen general
+                        {
+                            while (await reader.ReadAsync())
+                            {
+                                string categoria = reader.GetString(0);
+                                string valor = reader.GetValue(4)?.ToString();
+
+                                // Asignar a los labels según la categoría
+                                if (categoria == "TOTAL GENERAL") lblFactura.Text = valor;
+                                else if (categoria == "FACTURAS NORMALES") lblfaczencillo.Text = valor;
+                                else if (categoria == "FACTURAS ICG") lblfacICG.Text = valor;
+                                else if (categoria == "NOTAS CREDITO") lblfacnc.Text = valor;
+                                else lblordenes.Text = valor; // otras categorías
+                            }
+                        }
+                        else // resumen tipo tabla
+                        {
+                            DataTable tabla = new DataTable();
+                            tabla.Load(reader);
+
+                            // Asignar DataTable al DataGridView correspondiente
+                            if (tiporesumen == 2) dgvformapago.DataSource = tabla;
+                            else if (tiporesumen == 3) dgvpista.DataSource = tabla;
+                            // Agregar más grids si hay más tipos
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error: {ex.Message}");
+            }
+        }
+
+
+
 
 
 
@@ -267,204 +1115,173 @@ namespace Winfacturas
                 Console.WriteLine("An error occurred during logout: " + ex.Message);
             }
         }
-        private void btnprocesar_Click(object sender, EventArgs e)
+        private async void btnprocesar1_Click(object sender, EventArgs e)
         {
-
-           
-
-            foreach (DataGridViewRow row in dataGridView1.Rows)
+            try
             {
-                bool estaSeleccionado = false;
+                
+                string user = ConfigurationManager.AppSettings["User"];
+                string password = ConfigurationManager.AppSettings["Password"]; // cuidado con exponer esto
+                string bases = ConfigurationManager.AppSettings["Bases"];
+                string servidor = ConfigurationManager.AppSettings["Servidor"];
+                string clave = ConfigurationManager.AppSettings["Clave"];
+                const string EMPRESA_ZENCILLO = "0";
+                string empresa = this.cbempresa.SelectedValue?.ToString() == EMPRESA_ZENCILLO? "ZENCILLO": "ICG";
 
-                if (row.Cells["Seleccionar"].Value != null)
+                    // 1️⃣ Crear el JArray con todas las facturas seleccionadas
+                    JArray facturasArray = new JArray();
+
+
+                
+
+                foreach (DataGridViewRow row in dataGridView1.Rows)
                 {
-                    estaSeleccionado = Convert.ToBoolean(row.Cells["Seleccionar"].Value);
-                }
+                    bool estaSeleccionado = row.Cells["Seleccionar"].Value != null &&
+                                            Convert.ToBoolean(row.Cells["Seleccionar"].Value);
 
-                if (estaSeleccionado)
-                {
-                    string res = "";
-                    // Aquí extraes los datos necesarios
-                    string cliente = row.Cells["cliente"].Value?.ToString();
-                    string numeroFactura = row.Cells["numerofactura"].Value?.ToString();
-                    string numeroAutorizacion = row.Cells["numeroautorizacion"].Value?.ToString();
-                    string valorTotal = row.Cells["valortotalfactura"].Value?.ToString();
+                    if (!estaSeleccionado) continue;
 
-                    JArray listinvoice = new JArray();
-                    JArray listcheck = new JArray();
+                    // Parse fecha
+                    DateTime fechaDoc = DateTime.TryParse(row.Cells["fecha"].Value?.ToString(), out DateTime tempFecha)
+                        ? tempFecha
+                        : DateTime.Now;
 
-                    //**** Grabo factura  *****//
+                    string fechavencimiento = fechaDoc.AddDays(1).ToString("yyyy-MM-dd");
+
+                    string cardcode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+                    if (string.IsNullOrWhiteSpace(cardcode))
+                        throw new Exception("Factura sin CardCode");
+
+                    decimal doctotal = Convert.ToDecimal(row.Cells["valortotalfactura"].Value ?? 0);
+
+
+
+
+
+                    // Cabecera
                     JObject cabecera = new JObject
-                        {   {"DocDate",row.Cells["fecha"].Value?.ToString()},
-                            {"DocDueDate",row.Cells["fecha"].Value?.ToString()},
-                            {"CardCode","C" + row.Cells["idcliente"].Value?.ToString()},
-                            {"NumAtCard", row.Cells["numerofactura"].Value?.ToString() },
-                            {"DocTotal", row.Cells["valortotalfactura"].Value?.ToString()},
-                            {"Comments","VENTAS" },
-                            {"JournalMemo","VENTAS" },
-                            {"Series", "83" },
-                         //   {"Series", row.Cells["Series"].Value?.ToString() },
-                            {"TaxDate", row.Cells["cliente"].Value?.ToString() },
-                            {"FederalTaxID", row.Cells["idcliente"].Value?.ToString()},
-                            {"DiscountPercent",0},
-                         //   {"DiscountPercent", row.Cells["porcentajedescuento"].Value?.ToString()},
-                            {"VatSum", System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString()) },
-                            {"DocTotalSys", System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString())},
-                            {"FolioPrefixString","FV"},
-                            {"FolioNumber",  System.Convert.ToInt32(row.Cells["folio"].Value?.ToString()) },
-                            {"PayToCode", "PRINCIPAL" },
-                            {"TotalDiscount", 0},
-                       //     {"TotalDiscount", System.Convert.ToDecimal(row.Cells["valordescuento"].Value?.ToString()) },
-                            {"U_NUM_AUTOR", row.Cells["numeroautorizacion"].Value?.ToString() },
-                            {"U_Exx_IP_Pago", "01" },
-                            {"U_Exx_IP_Pais", "593" },
-                            {"U_tipo_comprob", "18" },
-                            {"U_DOC_DECLARABLE", "S" },
-                            {"U_EXX_PV", "Pista" },
-                            {"U_EXX_SISTEMA", "Zencillo" },
-                            {"U_SER_EST",  "001" },
-                            {"U_SER_PE", "001"}
-                            //{"U_SER_EST",  row.Cells["numerofactura"].Value?.ToString().Substring(0,3) },
-                            //{"U_SER_PE", row.Cells["numerofactura"].Value?.ToString().Substring(3,3)},
+            {
+                {"DocDate", fechaDoc.ToString("yyyy-MM-dd")},
+                {"DocDueDate", fechavencimiento},
+                {"CardCode", cardcode},
+                {"NumAtCard", row.Cells["numerofactura"].Value?.ToString()},
+                {"DocTotal", doctotal},
+                {"Comments","VENTAS"},
+                {"JournalMemo","VENTAS"},
+                {"Series", Convert.ToInt32(row.Cells["Series"].Value)},
+                {"TaxDate", fechaDoc.ToString("yyyy-MM-dd")},
+                {"FederalTaxID", row.Cells["idcliente"].Value?.ToString()},
+                {"VatSum", doctotal},
+                {"DocTotalSys", doctotal},
+                {"U_NUM_AUTOR", row.Cells["numeroautorizacion"].Value?.ToString()},
+                {"U_Exx_IP_Pago", "01"},
+                {"U_Exx_IP_Pais", "593"},
+                {"U_tipo_comprob", "18"},
+                {"U_DOC_DECLARABLE", "N"},
+                {"U_SER_EST", row.Cells["numerofactura"].Value?.ToString()?.Substring(0,3)},
+                {"U_SER_PE", row.Cells["numerofactura"].Value?.ToString()?.Substring(3,3)},
+                {"U_EXX_SISTEMA",empresa}
+            };
 
-                          };
+                    // Detalles de factura
+                    JArray lineas = new JArray();
                     using (MySqlConnection conn = new MySqlConnection(connectionString))
                     {
                         conn.Open();
                         using (MySqlCommand cmd = new MySqlCommand("sp_detalle_factura_cliente", conn))
                         {
                             cmd.CommandType = CommandType.StoredProcedure;
-                           cmd.Parameters.AddWithValue("@p_idfactura", System.Convert.ToDecimal(row.Cells["idfactura"].Value?.ToString()));
-                          //  cmd.Parameters.AddWithValue("@p_idfactura", 103897899);
-                            //103897899
-                            var reader = cmd.ExecuteReader();
-                            while (reader.Read())
-                            {   JObject detinvoice = new JObject
+                            cmd.Parameters.AddWithValue("@p_idfactura", Convert.ToDecimal(row.Cells["idfactura"].Value ?? 0));
+                            cmd.Parameters.AddWithValue("@empresa", cbempresa.SelectedValue);
+                            cmd.Parameters.AddWithValue("@serie", row.Cells["codigocv"].Value?.ToString());
+
+                            using (var reader = cmd.ExecuteReader())
+                            {
+                                while (reader.Read())
                                 {
-                                        {"ItemCode", reader.GetString("ItemCode") },
-                                        {"Quantity",  reader.GetDecimal("Quantity")},
-                                        {"Price", reader.GetDecimal("Price") },
-                                        {"PriceAfterVAT", reader.GetDecimal("PriceAfterVAT") },
-                                        {"VatGroup",reader.GetString("TaxCode") },
-                                        {"LineTotal", reader.GetDecimal("LineTotal")},
-                                        {"TaxTotal",reader.GetDecimal("TaxTotal") },
-                                        {"UnitPrice",reader.GetDecimal("UnitPrice") },
-    
-                                   };
-                                listinvoice.Add(detinvoice);
+                                    var qty = reader.GetDecimal("Quantity");
+                                    var lineTotal = reader.GetDecimal("LineTotal");
+
+                                    JObject linea = new JObject
+                            {
+                                {"ItemCode", reader.GetString("ItemCode")},
+                                {"Quantity", qty},
+                                {"Price", qty > 0 ? Math.Round(lineTotal / qty, 2) : 0},
+                                {"VatGroup", reader.GetString("TaxCode")},
+                                {"LineTotal", lineTotal},
+                                {"U_EXX_STC", reader.GetInt32("U_EXX_STC")},
+                                {"U_EXX_Placa", reader.GetString("U_EXX_Placa")},
+                                {"WarehouseCode", reader.GetString("WarehouseCode")}
+                            };
+                                    lineas.Add(linea);
+                                }
                             }
                         }
                     }
-                    cabecera.Add("DocumentLines", listinvoice);
-                    cl_login cl = new cl_login();
-                    var respuesta = login(cl);
-                    if (respuesta != null)
-                        {
-                                res = GrabarFactura(cl, respuesta, cabecera);
-                                if (res != null) {
-                            // se actualiza 
-                                CambiarEstadoFactura(
-                                    System.Convert.ToInt32(row.Cells["idfactura"].Value?.ToString())
-                                    , 1
-                                    , connectionString
-                                    )
-;                               }
 
-                        }
-                    //****************************************
+                    if (!lineas.Any())
+                        throw new Exception($"La factura {row.Cells["numerofactura"].Value} no tiene líneas.");
 
-                    //*** GrabarFactura Pago ***//
+                    cabecera.Add("DocumentLines", lineas);
+                    facturasArray.Add(cabecera);
 
 
 
 
-                    //InvoiceRepository cl_pagos = new InvoiceRepository(connectionString);
+                  
 
+                }
 
-                    //var result = cl_pagos.Getpagosfacturas(System.Convert.ToInt32(row.Cells["idfactura"].Value?.ToString()));
-                    //foreach (DataRow row_ in result.Rows)
-                    //{
-                    //    Console.WriteLine($"Factura: {row_["idfactura"]}, Total: {row_["valortotalfactura"]}");
-                    //}
+                if (!facturasArray.Any())
+                {
+                    MessageBox.Show("No hay facturas seleccionadas.");
+                    return;
+                }
 
-                    if (row.Cells["formapago"].Value?.ToString() == "Efectivo")
-                    {
-
-                        Cl_orct cabecerapago = new Cl_orct();
-                        cabecerapago.CardCode = "C" + row.Cells["idcliente"].Value?.ToString();
-                        cabecerapago.DocDate = DateTime.UtcNow;
-                        cabecerapago.CashAccount = "11010101";
-                        cabecerapago.Series = 21;
-                        cabecerapago.TaxDate = DateTime.Parse(row.Cells["fecha"].Value?.ToString());
-                        cabecerapago.CashSum = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
-
-                        List<cl_PaymentInvoices> lstfacturas = new List<cl_PaymentInvoices>();
-                        cl_PaymentInvoices factura = new cl_PaymentInvoices();
-                        int AbsEntry = int.Parse(res);
-                        //  int DocNum = int.Parse(oRss.Fields.Item("U_DocNum").Value.ToString());
-                        factura.DocEntry = AbsEntry;
-                        //   factura.DocNum = DocNum;
-                        factura.AppliedSys = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
-                        factura.SumApplied = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
-                        lstfacturas.Add(factura);
-                        string respuesta2 = GrabarPagoRecibidos(cl, respuesta, cabecerapago, lstfacturas);
-
-
-                    }
-
-                    else {
-                        if (row.Cells["formapago"].Value?.ToString() == "Tarjeta Credito")
-                        {
-
-                            Cl_orct cabecerapago = new Cl_orct();
-                            cabecerapago.CardCode = "C" + row.Cells["idcliente"].Value?.ToString();
-                            cabecerapago.DocDate = DateTime.UtcNow;
-                            cabecerapago.CashAccount = null;
-                            cabecerapago.Series = 21;
-                            cabecerapago.TaxDate = DateTime.Parse(row.Cells["fecha"].Value?.ToString());
-                            cabecerapago.CashSum = 0;
-
-                            List<cl_PaymentInvoices> lstfacturas = new List<cl_PaymentInvoices>();
-                            cl_PaymentInvoices factura = new cl_PaymentInvoices();
-                            int AbsEntry = int.Parse(res);
-                            factura.DocEntry = AbsEntry;
-                            factura.AppliedSys = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
-                            factura.SumApplied = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
-                            lstfacturas.Add(factura);
-
-
-                            List<CL_PaymentCreditCard> lstcreditcard = new List<CL_PaymentCreditCard>();
-                            CL_PaymentCreditCard ccard = new CL_PaymentCreditCard();
-                            ccard.CreditCard = 3; // Visa, Mastercard, etc. (según tu configuración SAP)
-                            ccard.CreditAcct = "11010301";
-                            ccard.CreditCardNumber = row.Cells["numerofactura"].Value?.ToString();
-                            ccard.CardValidUntil = DateTime.Now.AddYears(2);
-                            ccard.VoucherNum = row.Cells["numerofactura"].Value?.ToString();
-                            ccard.CreditSum = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
-                            ccard.UTipoCompSRI = "18";
-                            ccard.UCxsNumVoucher = row.Cells["numerofactura"].Value?.ToString();
-                            ccard.UCxsAutVoucher = row.Cells["numerofactura"].Value?.ToString();
-                            ccard.UCxsNumLote = "L" + row.Cells["numerofactura"].Value?.ToString();
-                            lstcreditcard.Add(ccard);
-                            string respuesta2 = GrabarPagoRecibidosCreditCard(cl, respuesta, cabecerapago, lstfacturas, lstcreditcard);
-                        }
+                // 🔍 OPCIONAL: guardar JSON para debug
+                File.WriteAllText("facturas_batch.json", facturasArray.ToString());
 
 
 
+                // 2️⃣ Crear servicio SAP e invocar batch
+                Login_ cl1 = new Login_
+                {
+                    url = servidor,
+                    user = user,
+                    bases = bases,
+                    password = password
+                };
 
-                    }
+                var service1 = new InvoiceServices(cl1);
+                await service1.ProcesarFacturasAsync(facturasArray, this.cbempresa.SelectedValue.ToString());
 
-
-                    ///////////////////////////////////////
-
-
-                    }
-
-
+                MessageBox.Show("Batch procesado. Ver consola/log.");
+                LimpiarDataGridView();
             }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error al procesar facturas: {ex.Message}");
+            }
+        }
+
+        public static string GenerarCardCode(string identificacion)
+        {
+            if (string.IsNullOrWhiteSpace(identificacion))
+                throw new ArgumentException("La identificación no puede estar vacía.");
+
+            // Limpiar espacios y asegurarse que solo queden caracteres válidos
+            identificacion = identificacion.Trim();
+
+            // Tomar últimos 10 caracteres o rellenar con ceros a la izquierda si es menor
 
 
 
+            string last10 = identificacion.Length >= 10
+                     ? identificacion.Substring(0, 10)
+                     : identificacion.PadRight(10, '0');
+
+            // Concatenar prefijo "C"
+            return "C" + last10;
         }
 
         private static string GrabarFactura(cl_login cl, string sessionId, JObject cabecera)
@@ -797,5 +1614,1136 @@ namespace Winfacturas
         }
 
 
+        private async void btnprocesar_Click_1(object sender, EventArgs e)
+        {
+            try
+            {
+                await ProcesarDocumentosAsync();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"❌ Error general: {ex.Message}");
+            }
+        }
+        private async Task ProcesarDocumentosAsync()
+        {
+            string user = ConfigurationManager.AppSettings["User"];
+            string password = ConfigurationManager.AppSettings["Password"];
+            string bases = ConfigurationManager.AppSettings["Bases"];
+            string servidor = ConfigurationManager.AppSettings["Servidor"];
+            const string EMPRESA_ZENCILLO = "0";
+
+            string empresa = this.cbempresa.SelectedValue?.ToString() == EMPRESA_ZENCILLO ? "ZENCILLO" : "ICG";
+
+            switch (cbdocumentos.SelectedValue?.ToString())
+            {
+                case "0":
+                    await ProcesarFacturasAsync(servidor, user, password, bases, empresa);
+                    break;
+
+                case "1":
+                    await ProcesarNotasCreditoAsync(servidor, user, password, bases, empresa);
+                    break;
+
+                case "2":
+                    await ProcesarOrdenesAsync(servidor, user, password, bases, empresa);
+                    break;
+                case "3":
+                    await ProcesarPagosAsync_ParaleloControlado(servidor, user, password, bases);
+                    break;
+                default:
+            //        await ProcesarOrdenesAsync(servidor, user, password, bases, empresa);
+                    break;
+            }
+
+            LimpiarDataGridView();
+        }
+
+        // ============================================
+        // 🧾 FACTURAS
+        // ============================================
+
+
+        private async Task ProcesarFacturasAsync(
+    string servidor,
+    string user,
+    string password,
+    string bases,
+    string empresa)
+        {
+            var facturas = new JArray();
+            var errores = new List<string>();
+
+            progressBarFacturas.Visible = true;
+            progressBarFacturas.Value = 0;
+            progressBarFacturas.Style = ProgressBarStyle.Blocks;
+
+            int totalSeleccionadas = dataGridView1.Rows.Cast<DataGridViewRow>()
+                .Count(r => (r.Cells["Seleccionar"].Value is bool s) && s);
+
+            if (totalSeleccionadas == 0)
+            {
+                MessageBox.Show("No hay facturas seleccionadas.");
+                progressBarFacturas.Visible = false;
+                return;
+            }
+
+            progressBarFacturas.Maximum = totalSeleccionadas;
+            int procesadas = 0;
+
+            foreach (DataGridViewRow row in dataGridView1.Rows)
+            {
+                try
+                {
+                    bool seleccionado = row.Cells["Seleccionar"].Value != null &&
+                                        Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+                    if (!seleccionado) continue;
+
+                    DateTime fechaDoc = DateTime.TryParse(
+                        row.Cells["fecha"].Value?.ToString(),
+                        out DateTime f) ? f : DateTime.Now;
+
+                    string cardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+                    if (string.IsNullOrWhiteSpace(cardCode))
+                        throw new Exception("Factura sin CardCode");
+
+                    JObject factura = new JObject
+                    {
+                        ["DocDate"] = DateTime.Now.ToString("yyyyMMdd"),
+                        ["DocDueDate"] = DateTime.Now.AddDays(1).ToString("yyyyMMdd"),
+                        ["CardCode"] = cardCode,
+                        ["NumAtCard"] = row.Cells["numerofactura"].Value?.ToString(),
+                        ["Series"] = Convert.ToInt32(row.Cells["Series"].Value),
+                        ["Comments"] = "VENTAS",
+                        ["JournalMemo"] = "VENTAS",
+                        ["U_EXX_SISTEMA"] = empresa,
+                        ["TaxDate"] = fechaDoc,
+                        ["PaymentType"] = row.Cells["formapago"].Value?.ToString() ?? "Efectivo",
+                        ["DocumentLines"] = await ObtenerDetalleFacturaSqlAsync(
+                            Convert.ToInt32(row.Cells["idfactura"].Value),
+                            row.Cells["codigocv"].Value?.ToString())
+                    };
+
+                    facturas.Add(factura);
+                    procesadas++;
+                }
+                catch (Exception ex)
+                {
+                    errores.Add(ex.Message);
+                }
+                finally
+                {
+                    progressBarFacturas.Value = procesadas;
+                    await Task.Delay(30);
+                }
+            }
+
+            if (!facturas.Any())
+            {
+                MessageBox.Show("No hay facturas válidas.");
+                return;
+            }
+
+            lblProgresoFacturas.Text = "Enviando facturas a SAP...";
+            progressBarFacturas.Style = ProgressBarStyle.Marquee;
+
+            var login = new Login_
+            {
+                url = servidor,
+                user = user,
+                password = password,
+                bases = bases
+            };
+
+            var service = new InvoiceServices(login);
+
+            // 🔹 1️⃣ PROCESAR FACTURAS
+            await service.ProcesarFacturasAsync(facturas, empresa);
+
+            // 🔹 2️⃣ PROCESAR PAGOS (BACKGROUND)
+            lblProgresoFacturas.Text = "Procesando pagos pendientes...";
+
+            _pagosCts = new CancellationTokenSource();
+            int empresaInt = empresa == "ICG" ? 0 : 1;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await service.WorkerPagosAsync(empresaInt, _pagosCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    Console.WriteLine("⛔ Pagos cancelados.");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("❌ Error en pagos: " + ex.Message);
+                }
+                finally
+                {
+                    // 🔹 Volver a UI thread
+                    this.Invoke((Action)(() =>
+                    {
+                        progressBarFacturas.Visible = false;
+                        progressBarFacturas.Style = ProgressBarStyle.Blocks;
+                        lblProgresoFacturas.Visible = false;
+                    }));
+                }
+            });
+
+            if (errores.Any())
+            {
+                MessageBox.Show(
+                    $"Se procesaron con errores:\n{string.Join("\n", errores)}",
+                    "Resultado",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+            else
+            {
+                MessageBox.Show(
+                    "Facturas enviadas correctamente.\nLos pagos se están procesando en segundo plano.",
+                    "Éxito",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+        }
+
+
+
+
+
+        // ============================================
+        // 🧾 Pagos
+        // ============================================
+
+        /*    private async Task ProcesarPagosAsync(string servidor, string user, string password, string bases, string empresa)
+            {
+
+                var pagos = new JArray();
+                var errores = new List<string>();
+                // 🔹 Mostrar y configurar ProgressBar
+                progressBarFacturas.Visible = true;
+                progressBarFacturas.Value = 0;
+                progressBarFacturas.Style = ProgressBarStyle.Blocks;
+                // 🔹 Contar cuántas facturas están seleccionadas
+                int totalSeleccionadas = dataGridView1.Rows.Cast<DataGridViewRow>()
+                    .Count(r => (r.Cells["Seleccionar"].Value is bool seleccionado) && seleccionado);
+
+                if (totalSeleccionadas == 0)
+                {
+                    MessageBox.Show("No hay facturas seleccionadas.");
+                    progressBarFacturas.Visible = false;
+                    return;
+                }
+
+                progressBarFacturas.Maximum = totalSeleccionadas;
+                int procesadas = 0;
+                foreach (DataGridViewRow row in dataGridView1.Rows)
+                {
+                    decimal docTotal = Convert.ToDecimal(row.Cells["valorrecibido"].Value ?? 0);
+                    // Parse fecha
+                    DateTime fechaDoc = DateTime.TryParse(row.Cells["fecha"].Value?.ToString(), out DateTime tempFecha)
+                        ? tempFecha
+                        : DateTime.Now;
+                    string fechavencimiento = fechaDoc.AddDays(1).ToString("yyyyMMdd");
+                    string cardcode = GenerarCardCode(row.Cells["identificacioncliente"].Value?.ToString());
+                    if (string.IsNullOrWhiteSpace(cardcode))
+                        throw new Exception("Factura sin CardCode");
+                    var login = new Login_ { url = servidor, user = user, password = password, bases = bases };
+                    var service = new InvoiceServices(login);
+                    int docentry = Convert.ToInt32(row.Cells["idsap"].Value ?? 0);
+                    int empresaInt = cbempresa.SelectedValue != null ? Convert.ToInt32(cbempresa.SelectedValue) : 0;
+                    await service.CrearPagoAsync_(cardcode, docTotal,docentry, fechaDoc, "Efectivo", empresaInt);
+
+                    //cardCode, resultado, DocEntry, docDate, paymentType, empresaInt
+                    await Task.Delay(50);
+
+                }
+            }
+        */
+
+
+
+        private async Task ProcesarPagosAsync_ParaleloControlado2(
+    string servidor,
+    string user,
+    string password,
+    string bases)
+        {
+            progressBarFacturas.Visible = true;
+            progressBarFacturas.Value = 0;
+            progressBarFacturas.Style = ProgressBarStyle.Blocks;
+
+            var filas = dataGridView1.Rows
+                .Cast<DataGridViewRow>()
+                .Where(r => r.Cells["Seleccionar"].Value is bool sel && sel)
+                .ToList();
+
+            if (!filas.Any())
+            {
+                MessageBox.Show("No hay facturas seleccionadas.");
+                progressBarFacturas.Visible = false;
+                return;
+            }
+
+            progressBarFacturas.Maximum = filas.Count;
+            btnprocesar.Enabled = false;
+
+            var login = new Login_
+            {
+                url = servidor,
+                user = user,
+                password = password,
+                bases = bases
+            };
+
+            var service = new InvoiceServices(login);
+
+            int empresaInt = cbempresa.SelectedValue != null
+                ? Convert.ToInt32(cbempresa.SelectedValue)
+                : 0;
+
+            var semaphore = new SemaphoreSlim(MAX_CONCURRENT_PAGOS);
+            var tasks = new List<Task>();
+
+            foreach (var row in filas)
+            {
+                tasks.Add(Task.Run(async () =>
+                {
+                    await semaphore.WaitAsync();
+                    try
+                    {
+                        decimal docTotal = Convert.ToDecimal(row.Cells["valorrecibido"].Value ?? 0);
+                        if (docTotal <= 0)
+                            throw new Exception("Valor recibido inválido");
+
+                        DateTime fechaDoc = DateTime.TryParse(
+                            row.Cells["fecha"].Value?.ToString(),
+                            out DateTime f) ? f : DateTime.Now;
+
+                        string cardCode = GenerarCardCode(
+                            row.Cells["identificacioncliente"].Value?.ToString());
+
+                        if (string.IsNullOrWhiteSpace(cardCode))
+                            throw new Exception("Factura sin CardCode");
+
+                        int docEntry = Convert.ToInt32(row.Cells["idsap"].Value ?? 0);
+
+                    //    await service.CrearPagoAsync_(
+                    //        cardCode,
+                    //        docTotal,
+                    //        docEntry,
+                    //        fechaDoc,
+                    //        "Efectivo",
+                    //        empresaInt);
+                    //
+                    }
+                    catch (Exception ex)
+                    {
+                        Invoke(new Action(() =>
+                        {
+                            row.Cells["Observacion"].Value = ex.Message;
+                            row.DefaultCellStyle.BackColor = Color.LightPink;
+                        }));
+                    }
+                    finally
+                    {
+                        Invoke(new Action(() =>
+                        {
+                            progressBarFacturas.Value++;
+                        }));
+
+                        semaphore.Release();
+                    }
+                }));
+            }
+
+            await Task.WhenAll(tasks);
+
+            btnprocesar.Enabled = true;
+            progressBarFacturas.Visible = false;
+
+            MessageBox.Show("Procesamiento de pagos finalizado.");
+        }
+
+
+
+private async Task ProcesarPagosAsync_ParaleloControlado(
+    string servidor,
+    string user,
+    string password,
+    string bases)
+{
+    progressBarFacturas.Visible = true;
+    progressBarFacturas.Value = 0;
+
+    var filas = dataGridView1.Rows
+        .Cast<DataGridViewRow>()
+        .Where(r => r.Cells["Seleccionar"].Value is bool sel && sel)
+        .ToList();
+
+    if (!filas.Any())
+    {
+        MessageBox.Show("No hay facturas seleccionadas.");
+        progressBarFacturas.Visible = false;
+        return;
     }
+
+    progressBarFacturas.Maximum = filas.Count;
+    btnprocesar.Enabled = false;
+
+            //// 1️⃣ Login SAP único
+            var login = new Login_
+            {
+                url = servidor,
+                user = user,
+                password = password,
+                bases = bases
+            };
+
+
+            //   _login = login;
+            cl_login _conexion = new cl_login();
+            clmysqlBusinessInvoices _bpmysql = new clmysqlBusinessInvoices();
+
+
+            string sessionId = _conexion.Cl_login(login);
+            if (string.IsNullOrEmpty(sessionId))
+            {
+                Console.WriteLine("❌ Error: No se pudo iniciar sesión en SAP.");
+                return;
+            }
+
+          //  2️⃣ Configuración cacheada
+
+            var paymentConfigs = await _bpmysql.ObtenerPaymentConfigsSqlAsync();
+
+    int empresaInt = cbempresa.SelectedValue != null
+        ? Convert.ToInt32(cbempresa.SelectedValue)
+        : 0;
+
+    var semaphore = new SemaphoreSlim(MAX_CONCURRENT_PAGOS);
+    var tasks = new List<Task>();
+
+    foreach (var row in filas)
+    {
+        tasks.Add(Task.Run(async () =>
+        {
+            await semaphore.WaitAsync();
+            try
+            {
+                var service = new InvoiceServices(login);
+
+                await service.CrearPagoAsync_ParaleloSeguro(
+                   sessionId,
+                    paymentConfigs,
+                    GenerarCardCode(row.Cells["identificacioncliente"].Value?.ToString()),
+                    Convert.ToDecimal(row.Cells["valorrecibido"].Value),
+                    Convert.ToInt32(row.Cells["idsap"].Value),
+                    Convert.ToDateTime(row.Cells["fecha"].Value),
+                    "Efectivo",
+                    empresaInt);
+            }
+            catch (Exception ex)
+            {
+                Invoke(new Action(() =>
+                {
+                    row.Cells["Observacion"].Value = ex.Message;
+                    row.DefaultCellStyle.BackColor = Color.LightPink;
+                }));
+            }
+            finally
+            {
+                Invoke(new Action(() => progressBarFacturas.Value++));
+                semaphore.Release();
+            }
+        }));
+    }
+
+    await Task.WhenAll(tasks);
+
+            // 3️⃣ Logout final
+      _conexion.cl_logout(login, sessionId);
+
+            btnprocesar.Enabled = true;
+    progressBarFacturas.Visible = false;
+
+    MessageBox.Show("Procesamiento de pagos finalizado.");
+}
+
+
+
+
+
+        private async Task<JArray> ObtenerDetalleFacturaSqlAsync(int idFactura, object serie)
+        {
+            JArray detalles = new JArray();
+
+            using (var conn = new SqlConnection(connectionStringSql))
+            {
+                await conn.OpenAsync();
+
+                using (var cmd = new SqlCommand("sp_detalle_factura_cliente", conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.AddWithValue("@p_idfactura", idFactura);
+                    cmd.Parameters.AddWithValue("@empresa", cbempresa.SelectedValue);
+                    cmd.Parameters.AddWithValue("@serie", serie ?? DBNull.Value);
+
+                    using (var reader = await cmd.ExecuteReaderAsync())
+                    {
+                        while (await reader.ReadAsync())
+                        {
+                            JObject linea = new JObject
+                            {
+                                ["ItemCode"] = reader["ItemCode"].ToString(),
+                                ["Quantity"] = reader["Quantity"].ToString(),
+                                ["Price"] = Convert.ToDecimal(reader["UnitPrice"]),
+                                ["LineTotal"] = Convert.ToDecimal(reader["LineTotal"]),
+                                ["WarehouseCode"] = reader["WarehouseCode"].ToString(),
+                                ["VatGroup"] = reader["TaxCode"].ToString(),
+                                ["U_EXX_Placa"] = reader["U_EXX_Placa"].ToString(),
+                                ["CostingCode"] = reader["OcrCode"].ToString(),
+                                ["CostingCode2"] = reader["OcrCode2"].ToString(),
+                                ["U_EXX_ESTA"] = reader["OcrCode"].ToString(),
+                                ["U_EXX_STC"] = reader["U_EXX_STC"].ToString(),
+                                ["U_EXX_TURNO"] = reader["turno"].ToString(),
+                                ["U_EXX_CONS"] = reader["idfactura"].ToString()
+                            };
+                            detalles.Add(linea);
+                        }
+                    }
+                }
+            }
+
+            return detalles;
+        }
+
+
+
+        // ============================================
+        // 🧮 NOTAS DE CRÉDITO
+        // ============================================
+        private async Task ProcesarNotasCreditoAsync(string servidor, string user, string password, string bases, string empresa)
+        {
+            foreach (DataGridViewRow row in dataGridView1.Rows)
+            {
+                bool seleccionado = row.Cells["Seleccionar"].Value != null &&
+                                    Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+                if (!seleccionado) continue;
+
+                string cardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+                decimal docTotal = Convert.ToDecimal(row.Cells["valortotalfactura"].Value ?? 0);
+                int idNotaCredito = Convert.ToInt32(row.Cells["idfactura"].Value ?? 0);
+                string numfactura = row.Cells["numerofactura"].Value?.ToString();
+
+         
+               decimal totalivas = Convert.ToDecimal(row.Cells["totalivas"].Value ?? 0);
+               string folionumber = row.Cells["numeroautorizacion"].Value?.ToString();
+               int idnotacredito = Convert.ToInt32(row.Cells["idfactura"].Value ?? 0);
+
+                string docdate = "";
+                if (DateTime.TryParse(row.Cells["fecha"].Value?.ToString(), out DateTime parsedDate1))
+                { docdate = parsedDate1.ToString("yyyyMMdd"); }
+
+                string docdatefac = "";
+                if (DateTime.TryParse(row.Cells["facefectadafecha"].Value?.ToString(), out DateTime parsedDate2))
+                { docdatefac = parsedDate2.ToString("yyyyMMdd"); }
+
+                JObject cabecera = new JObject
+                {
+                    ["DocDate"] = DateTime.Now,
+                    ["DocDueDate"] = DateTime.Now.AddDays(7).ToString("yyyyMMdd"),
+                    ["DocTaxDate"] = docdate,
+                    ["CardCode"] = cardCode,
+                    ["DocTotal"] = docTotal,
+                    ["Comments"] = "Nc Zencillo" + row.Cells["numerofactura"].Value?.ToString(),
+                    ["JournalMemo"] = "Nc Zencillo" + row.Cells["numerofactura"].Value?.ToString(),
+                    ["Series"] = 10,
+                    ["U_EXX_SISTEMA"] = empresa,
+                    ["NumAtCard"]= numfactura,
+
+                    ["FederalTaxID"]= row.Cells["idcliente"].Value?.ToString(),
+                    ["DiscountPercent"]=0,
+                    ["VatSum"]= totalivas ,
+                    ["DocTotalSys"]= docTotal,
+                    ["DocCurrency"]="USD",
+                    ["FolioPrefixString"]="NC",
+                    ["FolioNumber"]=row.Cells["folio"].Value?.ToString(),
+                    ["U_EXX_FE_TIPCOM"]="04",
+                    ["U_EXX_FE_TIPAMB"]="2",
+                    ["U_TIP_DOC_APLIC"]="18",
+                    ["U_DOC_DECLARABLE"]= ConfigurationManager.AppSettings["declarable"],
+                    ["U_NUM_AUTOR"]=row.Cells["numeroautorizacion"].Value?.ToString(),
+                    ["U_SER_EST"]=row.Cells["numerofactura"].Value?.ToString()?.Substring(0, 3),
+                    ["U_SER_PE"]=row.Cells["numerofactura"].Value?.ToString()?.Substring(3, 3),
+                    ["U_EXX_SISTEMA"]="Zencillo",
+                    ["U_tipo_comprob"]="04",
+                    ["U_SER_EST_FR"]=  row.Cells["facefectadanumerofactura"].Value?.ToString()?.Substring(0, 3),
+                    ["U_SER_PEFR"]=  row.Cells["facefectadanumerofactura"].Value?.ToString()?.Substring(3, 3),
+                    ["U_NUM_FAC_REL"]=  row.Cells["facefectadafolio"].Value?.ToString(),
+                    ["U_NUM_AUT_FR"] = row.Cells["facefectadanumeroautorizacion"].Value?.ToString(),
+                    ["U_fecha_emi_doc_rel"]= docdatefac,
+                    ["DocumentLines"] = new JArray()
+
+                };
+
+                // 🔹 Leer detalle desde SQL Server
+                var detalle = await ObtenerDetalleNotaCreditoSqlAsync(idNotaCredito, numfactura);
+                cabecera["DocumentLines"] = detalle;
+
+                var login = new Login_
+                {
+                    url = servidor,
+                    user = user,
+                    password = password,
+                    bases = bases
+                };
+
+                var service = new InvoiceServices(login);
+                await service.ProcesarNotaCreditoAsync(cabecera, "0", idNotaCredito);
+            }
+        }
+
+        private async Task<JArray> ObtenerDetalleNotaCreditoSqlAsync(int idNotaCredito,string numerofactura)
+        {
+            JArray detalles = new JArray();
+
+            using (var conn = new SqlConnection(connectionStringSql))
+            {
+                await conn.OpenAsync();
+
+                using (var cmd = new SqlCommand("sp_detalle_nc_cliente", conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.AddWithValue("@p_idfactura", idNotaCredito);
+
+                    cmd.Parameters.AddWithValue("@empresa", cbempresa.SelectedValue);
+                    cmd.Parameters.AddWithValue("@p_numeronc", numerofactura);
+
+                    using (var reader = await cmd.ExecuteReaderAsync())
+                    {
+                        while (await reader.ReadAsync())
+                        {
+                            JObject det = new JObject
+                            {
+                                ["ItemCode"] = reader["ItemCode"].ToString(),
+                                ["Quantity"] = Convert.ToDecimal(reader["Quantity"]),
+                                ["Price"] = Convert.ToDecimal(reader["UnitPrice"]),
+                                ["WarehouseCode"] = reader["WarehouseCode"].ToString(),
+                                ["TaxCode"] = reader["TaxCode"].ToString(),
+                                ["CostingCode"] = reader["OcrCode"].ToString(),
+                                ["CostingCode2"] = reader["OcrCode2"].ToString(),
+                                ["U_EXX_ESTA"] = 0,
+                                ["LineTotal"] = Convert.ToDecimal(reader["LineTotal"]),
+                                ["U_EXX_CONS"] = reader["idfactura"].ToString(),
+                                ["U_EXX_TURNO"] =0
+
+                            };
+                            detalles.Add(det);
+                        }
+                    }
+                }
+            }
+
+            return detalles;
+        }
+
+        // ============================================
+        // 📦 ÓRDENES
+        // ============================================
+        private async Task ProcesarOrdenesAsync(string servidor, string user, string password, string bases, string empresa)
+        {
+            foreach (DataGridViewRow row in dataGridView1.Rows)
+            {
+                bool seleccionado = row.Cells["Seleccionar"].Value != null &&
+                                    Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+                if (!seleccionado) continue;
+
+                var generator = new SapJsonOrderGenerator();
+                string jsonSap = generator.GenerarJson(((DataRowView)row.DataBoundItem).Row);
+                JObject jObjectSap = JObject.Parse(jsonSap);
+
+                var login = new Login_
+                {
+                    url = servidor,
+                    user = user,
+                    password = password,
+                    bases = bases
+                };
+
+                var service = new InvoiceServices(login);
+                await service.GrabarOrdendeVentaAsync(jObjectSap);
+                await Task.Delay(100); // pequeña pausa para visualizar el avance (opcional)
+            }
+        }
+
+        private async Task BtnBuscar_ClickAsync(object sender, EventArgs e)
+        {
+            try
+            {
+                LimpiarDataGridView();
+
+                // 🔹 Mostrar indicador de carga (opcional)
+                Cursor = Cursors.WaitCursor;
+                btnBuscar.Enabled = false;
+
+
+               
+
+                // ✅ Cargar resumen (ya asíncrono)
+                await CargarResumenSqlAsync(6);
+                await CargarResumenSqlAsync(2);
+                await CargarResumenSqlAsync(3);
+                // ✅ Lógica según tipo de documento
+                switch (cbdocumentos.SelectedValue?.ToString())
+                {
+                    case "0":
+                        paginaActual = 1;
+                        await CargarFacturasAsync();   // versión asíncrona
+                        break;
+
+                    case "1":
+                        paginaActual = 1;
+                        await CargarNotasCreditoAsync(); // versión asíncrona
+                        break;
+                    case "2":
+                        paginaActual = 1;
+                        await CargarOrdenesAsync(); // versión asíncrona
+                        break;
+                    case "3":
+                        paginaActual = 1;
+                        await CargarPagosAsync(); // versión asíncrona
+                        break;
+                    default:
+                       break;
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                // 🔹 Restaurar estado
+                Cursor = Cursors.Default;
+                btnBuscar.Enabled = true;
+            }
+        }
+
+        private void groupBox2_Enter(object sender, EventArgs e)
+        {
+            // código que se ejecuta al entrar al grupo
+        }
+        private void dateTimePicker2_ValueChanged(object sender, EventArgs e)
+        {
+            // ...
+        }
+        private async void btnBuscar_Click(object sender, EventArgs e)
+        {
+            await BtnBuscar_ClickAsync(sender, e);
+        }
+
+        private void label10_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void label9_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void label9_Click_1(object sender, EventArgs e)
+        {
+
+        }
+
+        private void label15_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void txtpaginas_TextChanged(object sender, EventArgs e)
+        {
+            TextBox txt = sender as TextBox;
+            if (System.Text.RegularExpressions.Regex.IsMatch(txt.Text, "[^0-9]"))
+            {
+                txt.Text = System.Text.RegularExpressions.Regex.Replace(txt.Text, "[^0-9]", "");
+                txt.SelectionStart = txt.Text.Length; 
+            }
+
+        }
+
+        private void cbdocumentos_SelectedIndexChanged(object sender, EventArgs e)
+        {
+
+        }
+
+        //private async void btnprocesar_Click_1(object sender, EventArgs e)
+        //{
+        //    try
+        //    {
+
+
+        //        string user = ConfigurationManager.AppSettings["User"];
+        //        string password = ConfigurationManager.AppSettings["Password"]; // cuidado con exponer esto
+        //        string bases = ConfigurationManager.AppSettings["Bases"];
+        //        string servidor = ConfigurationManager.AppSettings["Servidor"];
+        //        string clave = ConfigurationManager.AppSettings["Clave"];
+        //        const string EMPRESA_ZENCILLO = "0";
+        //        string empresa = this.cbempresa.SelectedValue?.ToString() == EMPRESA_ZENCILLO ? "ZENCILLO" : "ICG";
+        //        switch (cbdocumentos.SelectedValue.ToString())
+        //        {
+        //            case "0":
+        //                    JArray facturas = new JArray();
+        //                    foreach (DataGridViewRow row in dataGridView1.Rows)
+        //                    {
+        //                        bool estaSeleccionado = row.Cells["Seleccionar"].Value != null &&
+        //                                                Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+        //                        if (!estaSeleccionado) continue;
+
+        //                        string cardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+        //                        decimal docTotal = Convert.ToDecimal(row.Cells["valortotalfactura"].Value ?? 0);
+
+        //                        // Cabecera de la factura
+        //                        JObject invoice = new JObject
+        //                        {
+        //                            ["DocDate"] = DateTime.Now,
+        //                            ["DocDueDate"] = DateTime.TryParse(row.Cells["fecha"].Value?.ToString(), out DateTime fecha)
+        //                                             ? fecha.AddDays(1).ToString("yyyyMMdd")
+        //                                             : row.Cells["fecha"].Value?.ToString(),
+        //                            ["TaxDate"] = row.Cells["fecha"].Value?.ToString(),
+        //                            ["CardCode"] = cardCode,
+        //                            ["NumAtCard"] = row.Cells["numerofactura"].Value?.ToString(),
+        //                            ["DocTotal"] = docTotal,
+        //                            ["Series"] = Convert.ToInt32(row.Cells["Series"].Value),
+        //                            ["Comments"] = "VENTAS",
+        //                            ["JournalMemo"] = "VENTAS",
+        //                            ["FederalTaxID"] = row.Cells["idcliente"].Value?.ToString(),
+        //                            ["DocTotalSys"] = docTotal,
+        //                            ["U_NUM_AUTOR"] = row.Cells["numeroautorizacion"].Value?.ToString(),
+        //                            ["U_Exx_IP_Pago"] = "01",
+        //                            ["U_Exx_IP_Pais"] = "593",
+        //                            ["U_tipo_comprob"] = "18",
+        //                            ["U_DOC_DECLARABLE"] = "N",
+        //                            ["U_SER_EST"] = row.Cells["numerofactura"].Value?.ToString()?.Substring(0, 3),
+        //                            ["U_SER_PE"] = row.Cells["numerofactura"].Value?.ToString()?.Substring(3, 3),
+        //                            ["U_EXX_SISTEMA"] = empresa,
+        //                            ["FolioPrefixString"] = "FV",
+        //                            ["FolioNumber"] = row.Cells["folio"].Value?.ToString(),
+        //                            ["DocumentLines"] = new JArray(),
+        //                            ["PaymentType"] = row.Cells["formapago"].Value?.ToString() ?? "Efectivo"
+        //                        };
+
+
+
+        //                        // 2️⃣ Agregar líneas de factura desde MySQL
+        //                        using (var conn = new MySqlConnection(connectionString))
+        //                        {
+        //                            conn.Open();
+        //                            using (var cmd = new MySqlCommand("sp_detalle_factura_cliente", conn))
+        //                            {
+        //                                cmd.CommandType = CommandType.StoredProcedure;
+        //                                cmd.Parameters.AddWithValue("@p_idfactura", Convert.ToDecimal(row.Cells["idfactura"].Value));
+        //                                cmd.Parameters.AddWithValue("@empresa", cbempresa.SelectedValue);
+        //                                cmd.Parameters.AddWithValue("@serie", row.Cells["codigocv"].Value?.ToString());
+
+        //                                using (var reader = cmd.ExecuteReader())
+        //                                {
+        //                                    while (reader.Read())
+        //                                    {
+        //                                        JObject linea = new JObject
+        //                                        {
+        //                                            ["ItemCode"] = reader.GetString("ItemCode"),
+        //                                            ["Quantity"] = reader.GetDecimal("Quantity"),
+        //                                            ["Price"] = reader.GetDecimal("LineTotal") / reader.GetDecimal("Quantity"),
+        //                                            ["VatGroup"] = reader.GetString("TaxCode"),
+        //                                            ["LineTotal"] = reader.GetDecimal("LineTotal"),
+        //                                            ["WarehouseCode"] = reader.GetString("WarehouseCode"),
+        //                                            ["U_EXX_Placa"] = reader.GetString("U_EXX_Placa"),
+        //                                            ["CostingCode"] = reader.GetString("OcrCode"),
+        //                                            ["CostingCode2"] = reader.GetString("OcrCode2")
+
+
+
+
+
+        //                                        }
+        //                                    ;
+        //                                        ((JArray)invoice["DocumentLines"]).Add(linea);
+        //                                    }
+        //                                }
+        //                            }
+        //                        }
+
+        //                        facturas.Add(invoice);
+        //                    }
+        //                    if (facturas.Count == 0)
+        //                    {
+        //                        MessageBox.Show("No hay facturas seleccionadas.");
+        //                        return;
+        //                    }
+        //                    Login_ login = new Login_
+        //                    {
+        //                        url = servidor,
+        //                        user = user,
+        //                        password = password,
+        //                        bases = bases
+        //                    };
+        //                    var service1 = new InvoiceServices(login);
+        //                    // await service1.ProcesarFacturasPagosAsync(facturas, this.cbempresa.SelectedValue.ToString());
+        //                    await service1.ProcesarFacturasAsync(facturas, this.cbempresa.SelectedValue.ToString());
+        //                    LimpiarDataGridView();
+        //                    //MessageBox.Show("Batch procesado correctamente. Ver consola/log.");
+        //                    break;
+        //            case "1":
+        //                JArray notascredito = new JArray();
+        //                foreach (DataGridViewRow row in dataGridView1.Rows)
+        //                {
+        //                    bool estaSeleccionado = row.Cells["Seleccionar"].Value != null && Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+        //                    if (!estaSeleccionado) continue;
+        //                    string cardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+        //                    decimal docTotal = Convert.ToDecimal(row.Cells["valortotalfactura"].Value ?? 0);
+        //                    decimal totalivas = Convert.ToDecimal(row.Cells["totalivas"].Value ?? 0);
+        //                    string folionumber = row.Cells["numeroautorizacion"].Value?.ToString();
+        //                    int idnotacredito = Convert.ToInt32(row.Cells["idfactura"].Value ?? 0);
+        //                    string resultfecha = "";
+        //                    if (DateTime.TryParse(row.Cells["fecha"].Value?.ToString(), out DateTime parsedDate))
+        //                    {
+        //                        resultfecha = parsedDate.AddDays(7).ToString("yyyyMMdd");
+
+        //                    }
+
+        //                    string docdate = "";
+        //                    if (DateTime.TryParse(row.Cells["fecha"].Value?.ToString(), out DateTime parsedDate1))
+        //                    { docdate = parsedDate1.ToString("yyyyMMdd"); }
+
+        //                    string docdatefac = "";
+        //                    if (DateTime.TryParse(row.Cells["facefectadafecha"].Value?.ToString(), out DateTime parsedDate2))
+        //                    { docdatefac = parsedDate2.ToString("yyyyMMdd"); }
+
+        //                    JArray listinvoice = new JArray();
+        //                    JArray listcheck = new JArray();
+        //                    JArray detalleArray = new JArray();
+        //                    JObject cabecera = new JObject
+        //                {   {"DocDate",DateTime.Now},
+        //                    {"DocDueDate",resultfecha},
+        //                    {"CardCode",cardCode},
+        //                    {"NumAtCard", row.Cells["numerofactura"].Value?.ToString() },
+        //                    {"DocTotal", docTotal},
+        //                    {"Comments","Nc Zencillo" + row.Cells["numerofactura"].Value?.ToString() },
+        //                    {"JournalMemo","Nc Zencillo" + row.Cells["numerofactura"].Value?.ToString()},
+        //                    {"Series", "10" },
+        //                    {"FederalTaxID", row.Cells["idcliente"].Value?.ToString()},
+        //                    {"DiscountPercent",0},
+        //                    {"VatSum", totalivas },
+        //                    {"DocTotalSys", docTotal},
+        //                    {"DocCurrency","USD"},
+        //                    {"FolioPrefixString","NC"},
+        //                    {"FolioNumber",row.Cells["folio"].Value?.ToString()},
+        //                    {"U_EXX_FE_TIPCOM","04"},
+        //                    {"U_EXX_FE_TIPAMB","2"},
+        //                    {"U_TIP_DOC_APLIC","18"},
+        //                    {"U_DOC_DECLARABLE","N"},
+
+        //                    {"U_NUM_AUTOR",row.Cells["numeroautorizacion"].Value?.ToString()},
+        //                    {"U_SER_EST",row.Cells["numerofactura"].Value?.ToString()?.Substring(0, 3)},
+        //                    {"U_SER_PE",row.Cells["numerofactura"].Value?.ToString()?.Substring(3, 3)},
+        //                    {"U_EXX_SISTEMA","Zencillo"},
+        //                    {"U_tipo_comprob","04"},
+
+        //                    {"U_SER_EST_FR",  row.Cells["facefectadanumerofactura"].Value?.ToString()?.Substring(0, 3)},
+        //                    {"U_SER_PEFR",  row.Cells["facefectadanumerofactura"].Value?.ToString()?.Substring(3, 3)},
+        //                    {"U_NUM_FAC_REL",  row.Cells["facefectadafolio"].Value?.ToString()},
+        //                    {"U_NUM_AUT_FR",  row.Cells["facefectadanumeroautorizacion"].Value?.ToString()},
+        //                    {"U_fecha_emi_doc_rel", docdatefac},
+
+        //                  };
+        //                    using (var conn = new MySqlConnection(connectionString))
+        //                    {
+        //                        conn.Open();
+        //                        using (var cmd = new MySqlCommand("sp_detalle_nc_cliente", conn))
+        //                        {
+        //                            cmd.CommandType = CommandType.StoredProcedure;
+        //                            cmd.Parameters.AddWithValue("@p_idfactura", Convert.ToDecimal(row.Cells["idfactura"].Value));
+        //                            cmd.Parameters.AddWithValue("@empresa", cbempresa.SelectedValue);
+        //                            cmd.Parameters.AddWithValue("@p_numeronc", row.Cells["numerofactura"].Value?.ToString());
+
+        //                            using (var reader = cmd.ExecuteReader())
+        //                            {
+        //                                while (reader.Read())
+        //                                {
+        //                                    JObject det = new JObject
+        //                                    {
+
+        //                                        {"ItemCode", reader.GetString("ItemCode")},
+        //                                        { "Quantity", reader.GetDecimal("Quantity")},
+        //                                        {"Price", reader.GetDecimal("UnitPrice")},
+        //                                  //      {"AccountCode","_SYS00000009157"},
+        //                                        {"WarehouseCode",reader.GetString("WarehouseCode")},
+
+        //                                        {"TaxCode", reader.GetString("TaxCode")},
+        //                                        {"LineTotal", reader.GetDecimal("LineTotal")},
+
+
+        //                                          {"CostingCode", reader.GetString("OcrCode")},
+        //                                        {"CostingCode2", reader.GetString("OcrCode2")}
+
+
+
+
+        //                                    };
+
+        //                                    detalleArray.Add(det);
+        //                                }
+        //                            }
+        //                        }
+        //                    }
+        //                    // Agregar al JSON final
+        //                    cabecera["DocumentLines"] = detalleArray;
+
+        //                    if (cabecera.Count == 0)
+        //                    {
+        //                        MessageBox.Show("No hay facturas seleccionadas.");
+        //                        return;
+        //                    }
+
+        //                    // 3️⃣ Login a SAP
+        //                    Login_ logins = new Login_
+        //                    {
+        //                        url = servidor,
+        //                        user = user,
+        //                        password = password,
+        //                        bases = bases
+        //                    };
+
+        //                    var service2 = new InvoiceServices(logins);
+        //                    await service2.ProcesarNotaCreditoAsync(cabecera, "0", idnotacredito);
+
+
+
+
+
+        //                }
+
+        //                break;
+        //            default:
+
+        //                foreach (DataGridViewRow dgRow in dataGridView1.Rows)
+        //                {
+        //                    if (dgRow.IsNewRow) continue;
+
+        //                    bool seleccionado = Convert.ToBoolean(dgRow.Cells["Seleccionar"].Value ?? false);
+        //                    if (!seleccionado) continue;
+
+        //                    DataRowView drv = (DataRowView)dgRow.DataBoundItem;
+        //                    DataRow row = drv.Row;
+
+        //                    var generator = new SapJsonOrderGenerator();
+        //                    string jsonSap = generator.GenerarJson(row);
+
+        //                    JObject jObjectSap = JObject.Parse(jsonSap);
+
+        //                    Login_ login3 = new Login_
+        //                    {
+        //                        url = servidor,
+        //                        user = user,
+        //                        password = password,
+        //                        bases = bases
+        //                    };
+        //                    var service2 = new InvoiceServices(login3);
+        //                    await service2.GrabarOrdendeVentaAsync(jObjectSap);
+
+        //                    //cl_login conexion_ = new cl_login();
+        //                    //string respuesta1_ = "";
+        //                    //respuesta1_ = conexion_.Login(login3);
+
+        //                    //// Login cl_ = new Login { url = servidor, user = user, bases = bases, password = password, };
+
+        //                    //if (respuesta1_ != null)
+        //                    //{
+        //                    //    var resultado_ = conexion_.GrabarOrdendeVenta(cl_, respuesta1_, jObjectSap);
+        //                    //    if (resultado_ != null && resultado_ != "" && resultado_ != "0")
+        //                    //    {
+        //                    //        _ = bpmysql.MarcarOrdendeVentaProcesadaAsync(row["NumAtCard"].ToString(), 1);
+        //                    //    }
+
+        //                    //}
+        //                    //conexion_.Logout(cl_, respuesta1_);
+
+
+        //                    Console.WriteLine($"✔ Generado JSON para: {jObjectSap["NumAtCard"]}");
+        //                }
+
+
+        //                /*
+
+        //                DataTable dt = await bpmysql.GetVentasPorFechaAsync(fechaFormateada);
+        //    foreach (DataRow row in dt.Rows)
+        //    {
+        //        var generator = new SapJsonOrderGenerator();
+        //        string jsonSap = generator.GenerarJson(row);
+        //        JObject jObjectSap = JObject.Parse(jsonSap);
+        //        Login cl_ = new Login { url = servidor, user = user, bases = bases, password = password, };
+        //        cl_login conexion_ = new cl_login();
+        //        string respuesta1_ = "";
+        //        respuesta1_ = conexion_.Login(cl_);
+        //        if (respuesta1_ != null)
+        //        {
+        //            var resultado_ = conexion_.GrabarOrdendeVenta(cl_, respuesta1_, jObjectSap);
+        //            if (resultado_ != null && resultado_ != "" && resultado_ != "0")
+        //            {
+        //                _ = bpmysql.MarcarOrdendeVentaProcesadaAsync(row["NumAtCard"].ToString(), 1);
+        //            }
+
+        //        }
+        //        conexion_.Logout(cl_, respuesta1_);
+        //    }
+        //                */
+
+
+        //                break;
+
+        //        }
+
+
+        //        // 1️⃣ Crear JArray de facturas
+        //        LimpiarDataGridView();
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        LimpiarDataGridView();
+        //        MessageBox.Show($"Error al procesar facturas: {ex.Message}");
+        //    }
+
+
+        //}
+    }
+
+    public class EmpresaOption
+    {
+        public string Codigo { get; set; }
+        public string Nombre { get; set; }
+
+        public override string ToString()
+        {
+            return Nombre; // Lo que se muestra en el ComboBox
+        }
+    }
+
+    public class DocumentosOption
+    {
+        public string Codigo { get; set; }
+        public string Nombre { get; set; }
+
+        public override string ToString()
+        {
+            return Nombre; // Lo que se muestra en el ComboBox
+        }
+    }
+
+
 }

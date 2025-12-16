@@ -136,6 +136,9 @@ namespace Winfacturas
         public decimal GrossTotal { get; set; }
         public decimal GrossTotalSC { get; set; }
         public string TaxCode { get; set; }
+        public string U_EXX_Placa { get; set; }
+        public int U_EXX_STC { get; set; }
+        public string WarehouseCode { get; set; }
         public List<SAPLineTaxJurisdiction> LineTaxJurisdictions { get; set; } = new List<SAPLineTaxJurisdiction>();
     }
 

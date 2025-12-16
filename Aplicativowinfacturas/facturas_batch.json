@@ -1,0 +1,70 @@
+[
+  {
+    "DocDate": "2025-09-22",
+    "DocDueDate": "2025-09-23",
+    "CardCode": "C0955798368",
+    "NumAtCard": "007014000308819",
+    "DocTotal": 2.50,
+    "Comments": "VENTAS",
+    "JournalMemo": "VENTAS",
+    "Series": 84,
+    "TaxDate": "2025-09-22",
+    "FederalTaxID": "0955798368",
+    "VatSum": 2.50,
+    "DocTotalSys": 2.50,
+    "U_NUM_AUTOR": "2209202501099097664300120070140003088191234567811",
+    "U_Exx_IP_Pago": "01",
+    "U_Exx_IP_Pais": "593",
+    "U_tipo_comprob": "18",
+    "U_DOC_DECLARABLE": "N",
+    "U_SER_EST": "007",
+    "U_SER_PE": "014",
+    "U_EXX_SISTEMA": "ZENCILLO",
+    "DocumentLines": [
+      {
+        "ItemCode": "P0174",
+        "Quantity": 0.87,
+        "Price": 2.49,
+        "VatGroup": "IVA_15",
+        "LineTotal": 2.17,
+        "U_EXX_STC": 0,
+        "U_EXX_Placa": "JL529M",
+        "WarehouseCode": "C2P"
+      }
+    ]
+  },
+  {
+    "DocDate": "2025-09-22",
+    "DocDueDate": "2025-09-23",
+    "CardCode": "C0916542681",
+    "NumAtCard": "001012000445150",
+    "DocTotal": 20.00,
+    "Comments": "VENTAS",
+    "JournalMemo": "VENTAS",
+    "Series": 80,
+    "TaxDate": "2025-09-22",
+    "FederalTaxID": "0916542681001",
+    "VatSum": 20.00,
+    "DocTotalSys": 20.00,
+    "U_NUM_AUTOR": "2209202501099097664300120010120004451501234567817",
+    "U_Exx_IP_Pago": "01",
+    "U_Exx_IP_Pais": "593",
+    "U_tipo_comprob": "18",
+    "U_DOC_DECLARABLE": "N",
+    "U_SER_EST": "001",
+    "U_SER_PE": "012",
+    "U_EXX_SISTEMA": "ZENCILLO",
+    "DocumentLines": [
+      {
+        "ItemCode": "P0174",
+        "Quantity": 6.95,
+        "Price": 2.50,
+        "VatGroup": "IVA_15",
+        "LineTotal": 17.39,
+        "U_EXX_STC": 0,
+        "U_EXX_Placa": "GTD5470",
+        "WarehouseCode": "C4P"
+      }
+    ]
+  }
+]

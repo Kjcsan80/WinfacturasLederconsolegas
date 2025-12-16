@@ -1,0 +1,572 @@
+﻿ //        private void btnprocesar_Click(object sender, EventArgs e)
+        //        {
+
+        //            var itemsArray = new JsonArray();
+
+        //            foreach (DataGridViewRow row in dataGridView1.Rows)
+        //            {
+        //                bool estaSeleccionado = false;
+
+        //                if (row.Cells["Seleccionar"].Value != null)
+        //                {
+        //                    estaSeleccionado = Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+        //                }
+
+        //                if (estaSeleccionado)
+        //                {
+        //                    string res = "";
+        //                    // Aquí extraes los datos necesarios
+        //                    string cliente = row.Cells["cliente"].Value?.ToString();
+        //                    string numeroFactura = row.Cells["numerofactura"].Value?.ToString();
+        //                    string numeroAutorizacion = row.Cells["numeroautorizacion"].Value?.ToString();
+        //                    string valorTotal = row.Cells["valortotalfactura"].Value?.ToString();
+        //                    decimal doctotal = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+        //                    string fechavencimiento  =  DateTime.TryParse(row.Cells["fecha"].Value?.ToString(), out DateTime fecha) ? fecha.AddDays(1).ToString("yyyyMMdd") : row.Cells["fecha"].Value?.ToString();
+        //                    string cardcode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+
+        //                    JArray listinvoice = new JArray();
+        //                    JArray listcheck = new JArray();
+
+        //                    //**** Grabo factura  *****//
+        //                    JObject cabecera = new JObject
+        //                        {   {"DocDate",row.Cells["fecha"].Value?.ToString()},
+        //                            {"DocDueDate",fechavencimiento},
+        //                            {"CardCode",cardcode},
+        //                            {"NumAtCard", row.Cells["numerofactura"].Value?.ToString() },
+        //                            {"DocTotal", doctotal},
+        //                            {"Comments","VENTAS" },
+        //                            {"JournalMemo","VENTAS" },
+        //                            {"Series", row.Cells["Series"].Value?.ToString() },
+        //                            {"TaxDate", row.Cells["cliente"].Value?.ToString() },
+        //                            {"FederalTaxID", row.Cells["idcliente"].Value?.ToString()},
+        //                        //    {"DocTotal",row.Cells["idcliente"].Value?.ToString()},
+        //                         //   {"DiscountPercent", row.Cells["porcentajedescuento"].Value?.ToString()},
+        //                            {"VatSum", System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString()) },
+        //                            {"DocTotalSys", System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString())},
+        //                            //{"FolioPrefixString","FV"},
+        //                            //{"FolioNumber",  System.Convert.ToInt32(row.Cells["folio"].Value?.ToString()) },
+        //                            //{"PayToCode", "PRINCIPAL" },
+        //                        //    {"TotalDiscount", 0},
+        //                       //     {"TotalDiscount", System.Convert.ToDecimal(row.Cells["valordescuento"].Value?.ToString()) },
+        //                            {"U_NUM_AUTOR", row.Cells["numeroautorizacion"].Value?.ToString() },
+        //                           {"U_Exx_IP_Pago", "01" },
+        //                            {"U_Exx_IP_Pais", "593" },
+        //                            {"U_tipo_comprob", "18" },
+        //                            {"U_DOC_DECLARABLE", "N" },
+        //                            //{"U_EXX_PV", "Pista" },
+
+        //                            ////{"U_SER_EST",  "001" },
+        //                            ////{"U_SER_PE", "001"},
+        //                            {"U_SER_EST",  row.Cells["numerofactura"].Value?.ToString().Substring(0,3) },
+        //                            {"U_SER_PE", row.Cells["numerofactura"].Value?.ToString().Substring(3,3)}
+
+        //                          };
+        //                    using (MySqlConnection conn = new MySqlConnection(connectionString))
+        //                    {
+        //                        conn.Open();
+        //                        using (MySqlCommand cmd = new MySqlCommand("sp_detalle_factura_cliente", conn))
+        //                        {
+        //                            cmd.CommandType = CommandType.StoredProcedure;
+        //                            cmd.Parameters.AddWithValue("@p_idfactura", System.Convert.ToDecimal(row.Cells["idfactura"].Value?.ToString()));
+        //                            cmd.Parameters.AddWithValue("@empresa", this.cbempresa.SelectedValue);
+        //                            cmd.Parameters.AddWithValue("@serie", row.Cells["codigocv"].Value?.ToString());
+        //                            //103897899
+        //                            var reader = cmd.ExecuteReader();
+        //                            while (reader.Read())
+        //                            {   JObject detinvoice = new JObject
+        //                                {
+        //                                        {"ItemCode", reader.GetString("ItemCode") },
+        //                                        {"Quantity",  reader.GetDecimal("Quantity")},
+        //                                        {"Price", (reader.GetDecimal("LineTotal") /  reader.GetDecimal("Quantity")) },
+
+        //                                        //reader.GetDecimal("UnitPrice") },
+        //                       //                 {"PriceAfterVAT", reader.GetDecimal("PriceAfterVAT") },
+        //                                        {"VatGroup",reader.GetString("TaxCode") },
+        //                                        {"LineTotal", reader.GetDecimal("LineTotal")},
+        //                              //          {"TaxTotal",reader.GetDecimal("TaxTotal") },
+        //                            //            {"UnitPrice",reader.GetDecimal("UnitPrice") },
+        //                                        {"U_EXX_STC", reader.GetInt32("U_EXX_STC")  },
+        //                                        {"U_EXX_Placa",reader.GetString("U_EXX_Placa") },
+        //                                        {"WarehouseCode",reader.GetString("WarehouseCode") },
+
+
+
+
+
+        //                                   };
+        //                                listinvoice.Add(detinvoice);
+        //                            }
+        //                        }
+        //                    }
+        //                    cabecera.Add("DocumentLines", listinvoice);
+        //                    itemsArray.Add(cabecera);
+        //                    /*
+        //                    cl_login cl = new cl_login();
+        //                    var respuesta = login(cl);
+        //                    if (respuesta != null)
+        //                        {
+        //                                res = GrabarFactura(cl, respuesta, cabecera);
+        //                                if (res != null) {
+        //                            // se actualiza 
+        //                                CambiarEstadoFactura(
+        //                                    System.Convert.ToInt32(row.Cells["idfactura"].Value?.ToString())
+        //                                    , 1
+        //                                    , connectionString
+        //                                    )
+        //;                               }
+
+        //                        }
+
+
+        //                    if (row.Cells["formapago"].Value?.ToString() == "Efectivo")
+        //                    {
+
+        //                        Cl_orct cabecerapago = new Cl_orct();
+        //                        cabecerapago.CardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+        //                        cabecerapago.DocDate = DateTime.UtcNow;
+        //                        cabecerapago.CashAccount = "_SYS00000009087";
+        //                        cabecerapago.Series = 21;
+        //                        cabecerapago.TaxDate = DateTime.Parse(row.Cells["fecha"].Value?.ToString());
+        //                        cabecerapago.CashSum = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+
+        //                        List<cl_PaymentInvoices> lstfacturas = new List<cl_PaymentInvoices>();
+        //                        cl_PaymentInvoices factura = new cl_PaymentInvoices();
+        //                        int AbsEntry = int.Parse(res);
+        //                        //  int DocNum = int.Parse(oRss.Fields.Item("U_DocNum").Value.ToString());
+        //                        factura.DocEntry = AbsEntry;
+        //                        //   factura.DocNum = DocNum;
+        //                        factura.AppliedSys = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+        //                        factura.SumApplied = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+        //                        lstfacturas.Add(factura);
+        //                        string respuesta2 = GrabarPagoRecibidos(cl, respuesta, cabecerapago, lstfacturas);
+
+
+        //                    }
+
+        //                    else {
+        //                        if (row.Cells["formapago"].Value?.ToString() == "Tarjeta Credito")
+        //                        {
+
+        //                            Cl_orct cabecerapago = new Cl_orct();
+        //                            cabecerapago.CardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+        //                            cabecerapago.DocDate = DateTime.UtcNow;
+        //                            cabecerapago.CashAccount = null;
+        //                            cabecerapago.Series = 21;
+        //                            cabecerapago.TaxDate = DateTime.Parse(row.Cells["fecha"].Value?.ToString());
+        //                            cabecerapago.CashSum = 0;
+
+        //                            List<cl_PaymentInvoices> lstfacturas = new List<cl_PaymentInvoices>();
+        //                            cl_PaymentInvoices factura = new cl_PaymentInvoices();
+        //                            int AbsEntry = int.Parse(res);
+        //                            factura.DocEntry = AbsEntry;
+        //                            factura.AppliedSys = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+        //                            factura.SumApplied = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+        //                            lstfacturas.Add(factura);
+
+
+        //                            List<CL_PaymentCreditCard> lstcreditcard = new List<CL_PaymentCreditCard>();
+        //                            CL_PaymentCreditCard ccard = new CL_PaymentCreditCard();
+        //                            ccard.CreditCard = 4; // Visa, Mastercard, etc. (según tu configuración SAP)
+        //                            ccard.CreditAcct = "_SYS00000009123";
+        //                            ccard.CreditCardNumber = row.Cells["numerofactura"].Value?.ToString();
+        //                            ccard.CardValidUntil = DateTime.Now.AddYears(2);
+        //                            ccard.VoucherNum = row.Cells["numerofactura"].Value?.ToString();
+        //                            ccard.CreditSum = System.Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+        //                            ccard.UTipoCompSRI = "18";
+        //                            ccard.UCxsNumVoucher = row.Cells["numerofactura"].Value?.ToString();
+        //                            ccard.UCxsAutVoucher = row.Cells["numerofactura"].Value?.ToString();
+        //                            ccard.UCxsNumLote = "L" + row.Cells["numerofactura"].Value?.ToString();
+        //                            lstcreditcard.Add(ccard);
+        //                            string respuesta2 = GrabarPagoRecibidosCreditCard(cl, respuesta, cabecerapago, lstfacturas, lstcreditcard);
+        //                        }
+
+
+
+
+        //                    }
+
+
+        //                    */
+
+
+        //                    }
+
+
+        //            }
+        //            ///limpiar
+        //            ///
+
+        //            LimpiarDataGridView();
+        //            ////////
+
+
+        //        }
+
+        /*
+        private async void btnprocesar_Click(object sender, EventArgs e)
+        {
+
+
+            string user = ConfigurationManager.AppSettings["User"];
+            string password = ConfigurationManager.AppSettings["Password"]; // ¡Cuidado con esto!
+            string bases = ConfigurationManager.AppSettings["Bases"];
+            string servidor = ConfigurationManager.AppSettings["Servidor"];
+            string clave = ConfigurationManager.AppSettings["Clave"];
+            try
+            {
+                // ---- Construir JArray con todas las facturas seleccionadas ----
+                JArray itemsArray = new JArray();
+
+                foreach (DataGridViewRow row in dataGridView1.Rows)
+                {
+                    bool estaSeleccionado = row.Cells["Seleccionar"].Value != null &&
+                                            Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+
+                    if (!estaSeleccionado) continue;
+
+                    decimal doctotal = Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+                    string fechavencimiento = DateTime.TryParse(row.Cells["fecha"].Value?.ToString(), out DateTime fecha)
+                        ? fecha.AddDays(1).ToString("yyyyMMdd")
+                        : row.Cells["fecha"].Value?.ToString();
+
+                    string cardcode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+
+                    // ---- Cabecera Factura ----
+                    JObject cabecera = new JObject
+            {
+                {"DocDate", row.Cells["fecha"].Value?.ToString()},
+                {"DocDueDate", fechavencimiento},
+                {"CardCode", cardcode},
+                {"NumAtCard", row.Cells["numerofactura"].Value?.ToString()},
+                {"DocTotal", doctotal},
+                {"Comments","VENTAS"},
+                {"JournalMemo","VENTAS"},
+                {"Series", row.Cells["Series"].Value?.ToString()},
+                {"TaxDate", row.Cells["fecha"].Value?.ToString()},
+                {"FederalTaxID", row.Cells["idcliente"].Value?.ToString()},
+                {"VatSum", doctotal},
+                {"DocTotalSys", doctotal},
+                {"U_NUM_AUTOR", row.Cells["numeroautorizacion"].Value?.ToString()},
+                {"U_Exx_IP_Pago", "01"},
+                {"U_Exx_IP_Pais", "593"},
+                {"U_tipo_comprob", "18"},
+                {"U_DOC_DECLARABLE", "N"},
+                {"U_SER_EST", row.Cells["numerofactura"].Value?.ToString().Substring(0,3)},
+                {"U_SER_PE", row.Cells["numerofactura"].Value?.ToString().Substring(3,3)}
+            };
+
+                    // ---- Detalle Factura ----
+                    JArray listinvoice = new JArray();
+                    using (MySqlConnection conn = new MySqlConnection(connectionString))
+                    {
+                        conn.Open();
+                        using (MySqlCommand cmd = new MySqlCommand("sp_detalle_factura_cliente", conn))
+                        {
+                            cmd.CommandType = CommandType.StoredProcedure;
+                            cmd.Parameters.AddWithValue("@p_idfactura", Convert.ToDecimal(row.Cells["idfactura"].Value?.ToString()));
+                            cmd.Parameters.AddWithValue("@empresa", this.cbempresa.SelectedValue);
+                            cmd.Parameters.AddWithValue("@serie", row.Cells["codigocv"].Value?.ToString());
+
+                            using (var reader = cmd.ExecuteReader())
+                            {
+                                while (reader.Read())
+                                {
+                                    JObject detinvoice = new JObject
+                            {
+                                {"ItemCode", reader.GetString("ItemCode")},
+                                {"Quantity", reader.GetDecimal("Quantity")},
+                                {"Price", (reader.GetDecimal("LineTotal") / reader.GetDecimal("Quantity"))},
+                                {"VatGroup", reader.GetString("TaxCode")},
+                                {"LineTotal", reader.GetDecimal("LineTotal")},
+                                {"U_EXX_STC", reader.GetInt32("U_EXX_STC")},
+                                {"U_EXX_Placa", reader.GetString("U_EXX_Placa")},
+                                {"WarehouseCode", reader.GetString("WarehouseCode")}
+                            };
+                                    listinvoice.Add(detinvoice);
+                                }
+                            }
+                        }
+                    }
+
+                    cabecera.Add("DocumentLines", listinvoice);
+                    itemsArray.Add(cabecera);
+                }
+
+                // ---- Llamar a SAP con manejo de sesión ----
+                //cl_login cl = new cl_login
+                //{
+                //    UserName = "usuario",
+                //    Password = "clave",
+                //    CompanyDB = "BD_Empresa"
+                //};
+                Login_ cl1 = new Login_
+                {
+                    url = servidor,
+                    user = user,
+                    bases = bases,
+                    password = password
+                };
+
+                var sapService = new SapInvoiceService("https://192.168.11.254:50000/b1s/v1", cl1);
+                string rawResponse = await sapService.InvoiceBatchWithSessionManagement(itemsArray);
+
+                // ---- Parsear respuesta ----
+                var parsed = InvoiceBatchParser.ParseInvoiceBatchResponse(rawResponse);
+
+                foreach (var ok in parsed.Success)
+                {
+                    Console.WriteLine($"✅ Factura creada: DocEntry={ok.Item1}, CardCode={ok.Item2}");
+                }
+
+                foreach (var err in parsed.Errors)
+                {
+                    Console.WriteLine($"❌ Error con {err.CardCode}: {err.ErrorMessage}");
+                }
+
+                MessageBox.Show("Batch procesado. Ver consola/log.");
+                LimpiarDataGridView();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error en batch: {ex.Message}");
+            }
+        }
+        */
+
+        /*
+
+        private async void btnprocesar_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                string user = ConfigurationManager.AppSettings["User"];
+                string password = ConfigurationManager.AppSettings["Password"]; // ¡Cuidado con esto!
+                string bases = ConfigurationManager.AppSettings["Bases"];
+                string servidor = ConfigurationManager.AppSettings["Servidor"];
+                string clave = ConfigurationManager.AppSettings["Clave"];
+                // 1️⃣ Crear el JArray con todas las facturas seleccionadas
+                JArray facturasArray = new JArray();
+
+                foreach (DataGridViewRow row in dataGridView1.Rows)
+                {
+                    bool estaSeleccionado = row.Cells["Seleccionar"].Value != null &&
+                                            Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+
+                    if (!estaSeleccionado) continue;
+
+                    decimal doctotal = Convert.ToDecimal(row.Cells["valortotalfactura"].Value?.ToString());
+                    string fechavencimiento = DateTime.TryParse(row.Cells["fecha"].Value?.ToString(), out DateTime fecha)
+                        ? fecha.AddDays(1).ToString("yyyyMMdd")
+                        : row.Cells["fecha"].Value?.ToString();
+
+                    string cardcode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+
+                    // Cabecera
+                    JObject cabecera = new JObject
+            {
+                {"DocDate", row.Cells["fecha"].Value?.ToString()},
+                {"DocDueDate", fechavencimiento},
+                {"CardCode", cardcode},
+                {"NumAtCard", row.Cells["numerofactura"].Value?.ToString()},
+                {"DocTotal", doctotal},
+                {"Comments","VENTAS"},
+                {"JournalMemo","VENTAS"},
+                {"Series", row.Cells["Series"].Value?.ToString()},
+                {"TaxDate", row.Cells["fecha"].Value?.ToString()},
+                {"FederalTaxID", row.Cells["idcliente"].Value?.ToString()},
+                {"VatSum", doctotal},
+                {"DocTotalSys", doctotal},
+                {"U_NUM_AUTOR", row.Cells["numeroautorizacion"].Value?.ToString()},
+                {"U_Exx_IP_Pago", "01"},
+                {"U_Exx_IP_Pais", "593"},
+                {"U_tipo_comprob", "18"},
+                {"U_DOC_DECLARABLE", "N"},
+                {"U_SER_EST", row.Cells["numerofactura"].Value?.ToString().Substring(0,3)},
+                {"U_SER_PE", row.Cells["numerofactura"].Value?.ToString().Substring(3,3)}
+            };
+
+                    // Detalles de factura
+                    JArray lineas = new JArray();
+                    using (MySqlConnection conn = new MySqlConnection(connectionString))
+                    {
+                        conn.Open();
+                        using (MySqlCommand cmd = new MySqlCommand("sp_detalle_factura_cliente", conn))
+                        {
+                            cmd.CommandType = CommandType.StoredProcedure;
+                            cmd.Parameters.AddWithValue("@p_idfactura", Convert.ToDecimal(row.Cells["idfactura"].Value?.ToString()));
+                            cmd.Parameters.AddWithValue("@empresa", cbempresa.SelectedValue);
+                            cmd.Parameters.AddWithValue("@serie", row.Cells["codigocv"].Value?.ToString());
+
+                            var reader = cmd.ExecuteReader();
+                            while (reader.Read())
+                            {
+                                JObject linea = new JObject
+                        {
+                            {"ItemCode", reader.GetString("ItemCode")},
+                            {"Quantity", reader.GetDecimal("Quantity")},
+                            {"Price", reader.GetDecimal("LineTotal") / reader.GetDecimal("Quantity")},
+                            {"VatGroup", reader.GetString("TaxCode")},
+                            {"LineTotal", reader.GetDecimal("LineTotal")},
+                            {"U_EXX_STC", reader.GetInt32("U_EXX_STC")},
+                            {"U_EXX_Placa", reader.GetString("U_EXX_Placa")},
+                            {"WarehouseCode", reader.GetString("WarehouseCode")}
+                        };
+                                lineas.Add(linea);
+                            }
+                        }
+                    }
+
+                    cabecera.Add("DocumentLines", lineas);
+                    facturasArray.Add(cabecera);
+                }
+
+                if (facturasArray.Count == 0)
+                {
+                    MessageBox.Show("No hay facturas seleccionadas.");
+                    return;
+                }
+
+                // 2️⃣ Crear servicio SAP e invocar batch
+                cl_login cl = new cl_login
+                {
+                    url = "https://192.168.11.254:50000/b1s/v1",
+                    user = user,
+                    password = password,
+                    bases = bases
+                };
+
+                var sapService = new SapInvoiceService("https://192.168.11.254:50000/b1s/v1", cl);
+
+                await sapService.ProcesarFacturasAsync(facturasArray);
+
+                MessageBox.Show("Batch procesado. Ver consola/log.");
+                LimpiarDataGridView();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error al procesar facturas: {ex.Message}");
+            }
+        }
+
+        */
+
+
+          public async Task<string> BusinessInvoiceWithPaymentsByType(Login_ cl, JArray facturas, string sessionId)
+        {
+            string postingUrl = $"{cl.url}/b1s/v1/$batch";
+            string boundary = "batch_" + Guid.NewGuid().ToString("N");
+
+            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(postingUrl);
+            request.Method = "POST";
+            request.KeepAlive = true;
+            request.ContentType = $"multipart/mixed; boundary={boundary}";
+            request.Accept = "application/json";
+            request.Headers.Add("Cookie", $"B1SESSION={sessionId}");
+            request.ServerCertificateValidationCallback += (sender, certificate, chain, sslPolicyErrors) => true;
+            request.ServicePoint.Expect100Continue = false;
+
+            var sb = new StringBuilder();
+            int refIndex = 1;
+
+            foreach (JObject invoice in facturas)
+            {
+                // 1️⃣ Agregar factura al batch
+                sb.AppendLine($"--{boundary}");
+                sb.AppendLine("Content-Type: application/http");
+                sb.AppendLine("Content-Transfer-Encoding: binary");
+                sb.AppendLine();
+                sb.AppendLine("POST Invoices HTTP/1.1");
+                sb.AppendLine("Content-Type: application/json");
+                sb.AppendLine();
+                sb.AppendLine(invoice.ToString(Newtonsoft.Json.Formatting.None));
+                sb.AppendLine();
+
+                // DocTotal
+                decimal docTotal = invoice["DocTotal"]?.Value<decimal>() ?? 0;
+
+                // 2️⃣ Buscar configuración de pago
+                string paymentType = invoice["PaymentType"]?.Value<string>() ?? "Efectivo";
+                string cashAccount;
+
+                switch (paymentType)
+                {
+                    case "Efectivo":
+                        cashAccount = "110101"; // Caja
+                        break;
+
+                    case "Transferencia":
+                        cashAccount = "110102"; // Banco
+                        break;
+
+                    case "Cheque":
+                        cashAccount = "110103"; // Cheques
+                        break;
+
+                    case "Tarjeta de Crtedito":
+                        cashAccount = "110103"; // Tarjeta Crédito (usa misma cuenta que cheque aquí)
+                        break;
+
+                    default:
+                        cashAccount = "110101"; // Default a efectivo
+                        break;
+                }
+
+
+
+                // 3️⃣ Crear pago vinculado
+                JObject payment = new JObject
+                {
+                    ["CardCode"] = invoice["CardCode"],
+                    ["DocDate"] = invoice["DocDate"],
+                    ["CashAccount"] = cashAccount,
+                    ["CashSum"] = docTotal,
+                    ["Series"] = 89,
+                    ["Invoices"] = new JArray
+            {
+                new JObject
+                {
+                    ["DocEntry"] = $"$${refIndex}.DocEntry",
+                    ["SumApplied"] = docTotal
+                }
+            }
+                };
+
+                sb.AppendLine($"--{boundary}");
+                sb.AppendLine("Content-Type: application/http");
+                sb.AppendLine("Content-Transfer-Encoding: binary");
+                sb.AppendLine();
+                sb.AppendLine("POST IncomingPayments HTTP/1.1");
+                sb.AppendLine("Content-Type: application/json");
+                sb.AppendLine();
+                sb.AppendLine(payment.ToString(Newtonsoft.Json.Formatting.None));
+                sb.AppendLine();
+
+                refIndex += 2;
+            }
+
+            sb.AppendLine($"--{boundary}--");
+
+            // 4️⃣ Enviar batch
+            using (var streamWriter = new StreamWriter(request.GetRequestStream()))
+            {
+                await streamWriter.WriteAsync(sb.ToString());
+            }
+
+            using (HttpWebResponse response = (HttpWebResponse)await request.GetResponseAsync())
+            {
+                string result;
+                using (var streamReader = new StreamReader(response.GetResponseStream()))
+                {
+                    result = await streamReader.ReadToEndAsync();
+                }
+
+                if (response.StatusCode == HttpStatusCode.Accepted || response.StatusCode == HttpStatusCode.OK)
+                {
+                    return result;
+                }
+                else
+                {
+                    throw new Exception($"Error en batch: {response.StatusCode}, {result}");
+                }
+            }
+        }

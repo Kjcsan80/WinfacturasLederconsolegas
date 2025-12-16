@@ -19,7 +19,7 @@ namespace Winfacturas.Clases
         private int _AtcEntry = 0;
         private string _CashAccount = "";
         private decimal _CashSum = 0;
-
+   
 
         public string CashAccount { get => _CashAccount; set => _CashAccount = value; }
         public DateTime DocDate { get => _DocDate; set => _DocDate = value; }

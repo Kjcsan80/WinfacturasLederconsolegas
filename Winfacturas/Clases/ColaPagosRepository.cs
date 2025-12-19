@@ -59,7 +59,7 @@ SELECT TOP (@Max)
     Id, NumAtCard, DocEntrySap, CardCode,
     DocTotal, DocDate, PaymentType, Empresa
 FROM invoice_payment_queue
-WHERE Estado <> 1 AND Empresa = @Empresa
+WHERE Estado <> 1 AND Empresa = @Empresa and  PaymentType <>'Prepago'
 ORDER BY Id;";
 
             SqlConnection conn = new SqlConnection(_connectionString);

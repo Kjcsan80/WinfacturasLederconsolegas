@@ -29,15 +29,30 @@ namespace Winfacturas.Clases
         private IColaPagosRepository _colaPagos;
 
         private string connectionStringSql = ConfigurationManager.AppSettings["connectionStringsql"];
+        private readonly string _connectionStringSql;
 
         public InvoiceServices(Login_ login)
         {
-            _login = login;
+        //    _login = login;
+        //    _conexion = new cl_login();
+        //    _bpmysql = new clmysqlBusinessInvoices();
+        //    _colaPagos = new ColaPagosRepository(
+        //ConfigurationManager.ConnectionStrings["SqlConnection"].ConnectionString
+        //);
+            _login = login ?? throw new ArgumentNullException(nameof(login));
             _conexion = new cl_login();
             _bpmysql = new clmysqlBusinessInvoices();
-            _colaPagos = new ColaPagosRepository(
-        ConfigurationManager.ConnectionStrings["SqlConnection"].ConnectionString
-    );
+
+            _connectionStringSql =
+                ConfigurationManager.AppSettings["connectionStringsql"]
+                ?? throw new Exception(
+                    "Falta la clave 'connectionStringsql' en App.config");
+
+            _colaPagos = new ColaPagosRepository(_connectionStringSql);
+
+
+
+    
         }
 
         /// <summary>
@@ -284,7 +299,7 @@ namespace Winfacturas.Clases
             }
         */
 
-
+        /*
         public async Task ProcesarFacturasAsync(JArray facturas, string empresa)
         {
             if (facturas == null || facturas.Count == 0)
@@ -317,6 +332,16 @@ namespace Winfacturas.Clases
                         try
                         {
                             string numAtCard = factura["NumAtCard"]?.ToString() ?? "SIN_NUM";
+                            string U_EXX_PV = factura["U_EXX_PV"]?.ToString() ?? "";
+                            string consecutivo =
+    factura["DocumentLines"]?
+        .First?["U_EXX_CONS"]?
+        .ToString() ?? string.Empty;
+
+
+
+                            
+
                             Console.WriteLine($"📄 Procesando factura {numAtCard}");
 
                             var arrayFactura = new JArray(factura);
@@ -332,7 +357,7 @@ namespace Winfacturas.Clases
                                 return;
                             }
 
-                            int empresaInt = empresa == "ICG" ? 0 : 1;
+                            int empresaInt = empresa == "ICG" ? 1 : 0;
                             var result = BatchParser.ParseBatchResponse(respuesta);
 
                             // ✅ FACTURAS OK → INSERTAR EN COLA SQL
@@ -345,10 +370,13 @@ namespace Winfacturas.Clases
                                     ok.DocTotal,
                                     DateTime.Parse(factura["TaxDate"]?.ToString()),
                                     factura["PaymentType"]?.ToString(),
-                                    empresaInt
+                                    empresaInt,
+                                    U_EXX_PV
                                 );
 
-                                Console.WriteLine($"🟢 Factura {ok.NumAtCard} encolada para pago");
+                               
+                                    _ = _bpmysql.ActualizarEstadoInvoiceSqlAsync(consecutivo, 1, U_EXX_PV, empresaInt, ok.DocEntry);
+                                      Console.WriteLine($"🟢 Factura {ok.NumAtCard} encolada para pago");
                             }
 
                             // ❌ ERRORES SAP
@@ -386,9 +414,175 @@ namespace Winfacturas.Clases
                 semaphore.Dispose();
             }
         }
+        */
+
+        /*
+        public async Task ProcesarFacturasAsync(
+    JObject factura,
+    int empresaInt,
+    SemaphoreSlim semaphore)
+        {
+            await semaphore.WaitAsync();
+
+            string session = null;
+
+            try
+            {
+                session = _conexion.Cl_login(_login);
+                if (string.IsNullOrEmpty(session))
+                    throw new Exception("No se pudo iniciar sesión SAP");
+
+                var arrayFactura = new JArray(factura);
+
+                string respuesta = await _conexion.BusinessInvoiceBatch(
+                    _login,
+                    arrayFactura,
+                    session
+                );
+
+                if (string.IsNullOrWhiteSpace(respuesta))
+                    throw new Exception("Respuesta SAP vacía");
+
+                var result = BatchParser.ParseBatchResponse(respuesta);
+
+                foreach (var ok in result.SuccessInvoices)
+                {
+                    await _colaPagos.InsertarFacturaPendientePagoAsync(
+                        ok.NumAtCard,
+                        int.Parse(ok.DocEntry),
+                        factura["CardCode"]?.ToString(),
+                        ok.DocTotal,
+                        DateTime.Now,
+                        factura["PaymentType"]?.ToString(),
+                        empresaInt,
+                        factura["U_EXX_PV"]?.ToString()
+                    );
+                }
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(session))
+                    _conexion.cl_logout(_login, session);
+
+                semaphore.Release();
+            }
+        }
+
+        */
 
 
-        public async Task WorkerPagosAsync(
+        public async Task ProcesarFacturasAsync(JArray facturas, string empresa)
+        {
+            if (facturas == null || facturas.Count == 0)
+                return;
+
+            const int MAX_PARALELO = 2; // SAP SAFE
+            SemaphoreSlim semaphore = new SemaphoreSlim(MAX_PARALELO);
+
+            int empresaInt = empresa == "ICG" ? 1 : 0;
+            string session = null;
+
+            var tasks = new List<Task>();
+
+            try
+            {
+                session = _conexion.Cl_login(_login);
+                if (string.IsNullOrEmpty(session))
+                    throw new Exception("No se pudo iniciar sesión SAP");
+
+                foreach (JObject factura in facturas)
+                {
+                    await semaphore.WaitAsync();
+
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await ProcesarFacturaInternaAsync(
+                                factura,
+                                session,
+                                empresaInt
+                            );
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"❌ Error factura: {ex.Message}");
+                        }
+                        finally
+                        {
+                            semaphore.Release();
+                        }
+                    }));
+                }
+
+                await Task.WhenAll(tasks);
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(session))
+                {
+                    _conexion.cl_logout(_login, session);
+                    Console.WriteLine("🚪 Sesión SAP cerrada");
+                }
+
+                semaphore.Dispose();
+            }
+        }
+
+
+        public async Task ProcesarFacturaInternaAsync(
+    JObject factura,
+    string session,
+    int empresaInt)
+        {
+            string numAtCard = factura["NumAtCard"]?.ToString() ?? "SIN_NUM";
+
+            string consecutivo =
+    factura["DocumentLines"]?
+        .First?["U_EXX_CONS"]?
+        .ToString() ?? "";
+
+            var arrayFactura = new JArray(factura);
+
+            string respuesta = await _conexion.BusinessInvoiceBatch(
+                _login,
+                arrayFactura,
+                session
+            );
+
+            if (string.IsNullOrWhiteSpace(respuesta))
+                throw new Exception($"Respuesta SAP vacía ({numAtCard})");
+
+            var result = BatchParser.ParseBatchResponse(respuesta);
+
+            foreach (var ok in result.SuccessInvoices)
+            {
+                await _colaPagos.InsertarFacturaPendientePagoAsync(
+                    ok.NumAtCard,
+                    empresaInt,
+                    factura["CardCode"]?.ToString(),
+                    ok.DocTotal,
+                    DateTime.Parse(factura["TaxDate"]?.ToString()),
+                    factura["PaymentType"]?.ToString(),
+                    int.Parse(ok.DocEntry),
+                    factura["U_EXX_PV"]?.ToString(),
+                    consecutivo
+                );
+              //  _ = _bpmysql.ActualizarEstadoInvoiceSqlAsync(consecutivo, 1, factura["U_EXX_PV"]?.ToString(), empresaInt, ok.DocEntry);
+
+
+                Console.WriteLine($"🟢 Factura {ok.NumAtCard} encolada");
+            }
+
+            foreach (var err in result.ErrorMessages)
+            {
+                Console.WriteLine($"❌ SAP error {numAtCard}: {err}");
+                await GmailHelper.SendBatchResponseViaGmailAsync($"❌ SAP error {numAtCard}: {err} : {arrayFactura.ToString()}");
+            }
+        }
+
+
+        public async Task WorkerPagosAsync1(
     int empresa,
     CancellationToken cancellationToken)
         {
@@ -488,7 +682,107 @@ namespace Winfacturas.Clases
         }
 
 
+        public async Task<ResultadoPagos> WorkerPagosAsync(
+        int empresa,
+        CancellationToken cancellationToken)
+        {
+            const int MAX_PAGOS_CONCURRENTES = 2;
+            const int LOTE = 10;
 
+            var semaphore = new SemaphoreSlim(MAX_PAGOS_CONCURRENTES);
+
+            int procesados = 0;
+            int errores = 0;
+
+            try
+            {
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    List<FacturaPendientePago> pendientes;
+                    string sessionId = null;
+
+                    try
+                    {
+                        pendientes = await _colaPagos.ObtenerPendientesAsync(empresa, LOTE);
+
+                        // 🔹 SIN PENDIENTES → TERMINA
+                        if (pendientes == null || pendientes.Count == 0)
+                            break;
+
+                        sessionId = _conexion.Cl_login(_login);
+                        if (string.IsNullOrWhiteSpace(sessionId))
+                            throw new Exception("No se pudo iniciar sesión SAP");
+
+                        var paymentConfigs =
+                            await _bpmysql.ObtenerPaymentConfigsSqlAsync();
+
+                        var tareas = pendientes.Select(async f =>
+                        {
+                            await semaphore.WaitAsync(cancellationToken);
+
+                            try
+                            {
+                                await CrearPagoAsync_ParaleloSeguro(
+                                    sessionId,
+                                    paymentConfigs,
+                                    f.CardCode,
+                                    f.DocTotal,
+                                    f.DocEntrySap,
+                                    f.DocDate,
+                                    f.PaymentType,
+                                    f.Empresa);
+
+                                await _colaPagos.MarcarPagoProcesadoAsync(f.Id);
+                                Interlocked.Increment(ref procesados);
+                            }
+                            catch (Exception ex)
+                            {
+                                await _colaPagos.MarcarErrorAsync(f.Id, ex.Message);
+                                Interlocked.Increment(ref errores);
+                            }
+                            finally
+                            {
+                                semaphore.Release();
+                            }
+                        }).ToList();
+
+                        await Task.WhenAll(tareas);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"🔥 Error WorkerPagosAsync: {ex.Message}");
+                        await Task.Delay(3000, cancellationToken);
+                    }
+                    finally
+                    {
+                        if (!string.IsNullOrWhiteSpace(sessionId))
+                            _conexion.cl_logout(_login, sessionId);
+                    }
+                }
+            }
+            finally
+            {
+                semaphore.Dispose();
+            }
+
+            return new ResultadoPagos
+            {
+                Procesados = procesados,
+                Errores = errores
+            };
+        }
+
+
+
+        public class ResultadoPagos
+        {
+            public int Procesados { get; set; }
+            public int Errores { get; set; }
+        }
 
 
 
@@ -551,7 +845,7 @@ namespace Winfacturas.Clases
                 foreach (var code in result.SuccessInvoices)
                 {
                     Console.WriteLine($"Factura OK -> {code.NumAtCard}");
-                    _ = _bpmysql.ActualizarEstadoInvoiceSqlAsync(code.NumAtCard, 1, Convert.ToInt32(empresa),code.DocEntry);
+             //       _ = _bpmysql.ActualizarEstadoInvoiceSqlAsync(code.NumAtCard, 1, Convert.ToInt32(empresa),code.DocEntry);
                 }
 
                 Console.WriteLine("❌ Errores:");

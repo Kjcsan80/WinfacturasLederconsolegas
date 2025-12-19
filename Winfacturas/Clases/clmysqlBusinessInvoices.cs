@@ -10,6 +10,7 @@ using System.Linq;
 using System.Net.Mail;
 using System.Text;
 using System.Configuration;
+using Microsoft.IdentityModel.Abstractions;
 
 namespace Winfacturas.Clases
 {
@@ -71,13 +72,17 @@ namespace Winfacturas.Clases
     decimal docTotal,
     DateTime docDate,
     string paymentType,
-    int empresa)
+    int empresa,
+            string ccv,
+            string consecutivo
+
+            )
         {
             const string sql = @"
 MERGE invoice_payment_queue AS target
 USING (SELECT @NumAtCard AS NumAtCard, @Empresa AS Empresa) AS source
 ON target.NumAtCard = source.NumAtCard
-AND target.Empresa = source.Empresa
+AND target.Empresa = source.Empresa   AND target.ccv  = source.ccv
 WHEN NOT MATCHED THEN
     INSERT (
         NumAtCard,
@@ -87,7 +92,9 @@ WHEN NOT MATCHED THEN
         DocDate,
         PaymentType,
         Empresa,
-        Estado
+        Estado,
+        ccv,
+        consecutivo
     )
     VALUES (
         @NumAtCard,
@@ -97,7 +104,9 @@ WHEN NOT MATCHED THEN
         @DocDate,
         @PaymentType,
         @Empresa,
-        0
+        0,
+        @ccv,
+        @consecutivo
     );
 ";
 
@@ -111,10 +120,42 @@ WHEN NOT MATCHED THEN
                 cmd.Parameters.AddWithValue("@DocDate", docDate);
                 cmd.Parameters.AddWithValue("@PaymentType", paymentType);
                 cmd.Parameters.AddWithValue("@Empresa", empresa);
-
+                cmd.Parameters.AddWithValue("@ccv", ccv);
+                cmd.Parameters.AddWithValue("@consecutivo", consecutivo);
                 await conn.OpenAsync();
                 await cmd.ExecuteNonQueryAsync();
             }
+
+     /*       
+            try
+            {
+                using (var conn = new SqlConnection(connectionStringSql))
+                {
+                    await conn.OpenAsync();
+
+                    using (var cmd = new SqlCommand("sp_actualizar_estado_factura_batch", conn))
+                    {
+                        cmd.CommandType = CommandType.StoredProcedure;
+
+                        cmd.Parameters.Add(new SqlParameter("@p_idfactura", SqlDbType.VarChar, 50) { Value = idFactura });
+                        cmd.Parameters.Add(new SqlParameter("@p_estado", SqlDbType.Int) { Value = nuevoEstado });
+                        cmd.Parameters.Add(new SqlParameter("@p_empresa", SqlDbType.Int) { Value = empresa });
+                        cmd.Parameters.Add(new SqlParameter("@p_DocEntry", SqlDbType.VarChar, 50) { Value = docEntry });
+                        cmd.Parameters.Add(new SqlParameter("@p_serie", SqlDbType.VarChar, 50) { Value = ccv });
+                        await cmd.ExecuteNonQueryAsync();
+                    }
+                }
+            }
+            catch (SqlException sqlEx)
+            {
+                Console.WriteLine($"[SQL Error] {sqlEx.Number}: {sqlEx.Message}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error general al actualizar factura: {ex.Message}");
+            }
+     */
+
         }
 
 
@@ -204,7 +245,7 @@ WHEN NOT MATCHED THEN
                 return false;
             }
         }
-        public async Task ActualizarEstadoInvoiceSqlAsync(string idFactura, int nuevoEstado, int empresa, string docEntry)
+        public async Task ActualizarEstadoInvoiceSqlAsync(string idFactura, int nuevoEstado, string ccv, int empresa, string docEntry)
         {
             try
             {
@@ -220,7 +261,7 @@ WHEN NOT MATCHED THEN
                         cmd.Parameters.Add(new SqlParameter("@p_estado", SqlDbType.Int) { Value = nuevoEstado });
                         cmd.Parameters.Add(new SqlParameter("@p_empresa", SqlDbType.Int) { Value = empresa });
                         cmd.Parameters.Add(new SqlParameter("@p_DocEntry", SqlDbType.VarChar, 50) { Value = docEntry });
-
+                        cmd.Parameters.Add(new SqlParameter("@p_serie", SqlDbType.VarChar, 50) { Value = ccv });
                         await cmd.ExecuteNonQueryAsync();
                     }
                 }

@@ -16,46 +16,39 @@ namespace Winfacturas.Clases
             _connectionString = connectionString;
         }
 
+
+
         public async Task InsertarFacturaPendientePagoAsync(
-            string numAtCard,
-            int docEntrySap,
-            string cardCode,
-            decimal docTotal,
-            DateTime docDate,
-            string paymentType,
-            int empresa)
+               string numAtCard,
+               int empresa,
+               string cardCode,
+               decimal docTotal,
+               DateTime docDate,
+               string paymentType,
+               int docEntrySap,
+               string ccv,
+               string consecutivo)
         {
-            const string sql = @"
-MERGE invoice_payment_queue AS target
-USING (SELECT @NumAtCard AS NumAtCard, @Empresa AS Empresa) AS source
-ON target.NumAtCard = source.NumAtCard AND target.Empresa = source.Empresa
-WHEN NOT MATCHED THEN
-INSERT (
-    NumAtCard, DocEntrySap, CardCode, DocTotal, DocDate,
-    PaymentType, Empresa, Estado
-)
-VALUES (
-    @NumAtCard, @DocEntrySap, @CardCode, @DocTotal, @DocDate,
-    @PaymentType, @Empresa, 0
-);";
+            using (SqlConnection conn = new SqlConnection(_connectionString))
+            using (SqlCommand cmd = new SqlCommand("dbo.sp_InsertInvoicePaymentQueue", conn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
 
-            SqlConnection conn = new SqlConnection(_connectionString);
-            SqlCommand cmd = new SqlCommand(sql, conn);
+                cmd.Parameters.Add("@NumAtCard", SqlDbType.VarChar, 50).Value = numAtCard;
+                cmd.Parameters.Add("@Empresa", SqlDbType.Int).Value = empresa;
+                cmd.Parameters.Add("@CardCode", SqlDbType.VarChar, 20).Value = cardCode;
+                cmd.Parameters.Add("@DocTotal", SqlDbType.Decimal).Value = docTotal;
+                cmd.Parameters.Add("@DocDate", SqlDbType.Date).Value = docDate;
+                cmd.Parameters.Add("@PaymentType", SqlDbType.VarChar, 20).Value = paymentType;
+                cmd.Parameters.Add("@DocEntrySap", SqlDbType.BigInt).Value = docEntrySap;
+                cmd.Parameters.Add("@ccv", SqlDbType.VarChar, 50).Value = ccv;
+                cmd.Parameters.Add("@consecutivo", SqlDbType.VarChar, 50).Value = consecutivo;
 
-            cmd.Parameters.AddWithValue("@NumAtCard", numAtCard);
-            cmd.Parameters.AddWithValue("@DocEntrySap", docEntrySap);
-            cmd.Parameters.AddWithValue("@CardCode", cardCode);
-            cmd.Parameters.AddWithValue("@DocTotal", docTotal);
-            cmd.Parameters.AddWithValue("@DocDate", docDate);
-            cmd.Parameters.AddWithValue("@PaymentType", paymentType);
-            cmd.Parameters.AddWithValue("@Empresa", empresa);
-
-            await conn.OpenAsync();
-            await cmd.ExecuteNonQueryAsync();
-
-            cmd.Dispose();
-            conn.Dispose();
+                await conn.OpenAsync();
+                await cmd.ExecuteNonQueryAsync();
+            }
         }
+
 
         public async Task<List<FacturaPendientePago>> ObtenerPendientesAsync(int empresa, int max = 10)
         {
@@ -66,7 +59,7 @@ SELECT TOP (@Max)
     Id, NumAtCard, DocEntrySap, CardCode,
     DocTotal, DocDate, PaymentType, Empresa
 FROM invoice_payment_queue
-WHERE Estado = 0 AND Empresa = @Empresa
+WHERE Estado <> 1 AND Empresa = @Empresa
 ORDER BY Id;";
 
             SqlConnection conn = new SqlConnection(_connectionString);
@@ -89,7 +82,8 @@ ORDER BY Id;";
                     DocTotal = rd.GetDecimal(4),
                     DocDate = rd.GetDateTime(5),
                     PaymentType = rd.GetString(6),
-                    Empresa = rd.GetInt32(7)
+                    Empresa = rd.GetInt32(7),
+                    CCV = rd.GetString(3)
                 });
             }
 

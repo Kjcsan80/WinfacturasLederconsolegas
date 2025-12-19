@@ -9,13 +9,17 @@ namespace Winfacturas.Clases
     public interface IColaPagosRepository
     {
         Task InsertarFacturaPendientePagoAsync(
-            string numAtCard,
-            int docEntrySap,
-            string cardCode,
-            decimal docTotal,
-            DateTime docDate,
-            string paymentType,
-            int empresa);
+    string numAtCard,
+    int empresa,
+    string cardCode,
+    decimal docTotal,
+    DateTime docDate,
+    string paymentType,
+    int docEntrySap,
+    string ccv,
+    string consecutivo
+);
+
 
         Task<List<FacturaPendientePago>> ObtenerPendientesAsync(int empresa, int max = 10);
 

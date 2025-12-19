@@ -17,6 +17,9 @@ namespace Winfacturas.Clases
         public string PaymentType { get; set; }
         public int Empresa { get; set; }
         public int Intentos { get; set; }
+
+        public string CCV { get; set; }
+
     }
 
 }

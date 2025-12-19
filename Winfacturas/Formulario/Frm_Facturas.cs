@@ -31,6 +31,7 @@ using Winfacturas.Clases;
 
 using static System.Windows.Forms.VisualStyles.VisualStyleElement;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement.ListView;
+using static Winfacturas.Clases.InvoiceServices;
 using TextBox = System.Windows.Forms.TextBox;
 
 
@@ -119,13 +120,6 @@ namespace Winfacturas
 
 
         }
-
-
-
-
-
-
-
         private async Task btnBuscar_ClickAsync(object sender, EventArgs e)
         {
             LimpiarDataGridView();
@@ -1253,7 +1247,7 @@ namespace Winfacturas
                 };
 
                 var service1 = new InvoiceServices(cl1);
-                await service1.ProcesarFacturasAsync(facturasArray, this.cbempresa.SelectedValue.ToString());
+                
 
                 MessageBox.Show("Batch procesado. Ver consola/log.");
                 LimpiarDataGridView();
@@ -1619,6 +1613,8 @@ namespace Winfacturas
             try
             {
                 await ProcesarDocumentosAsync();
+               
+
             }
             catch (Exception ex)
             {
@@ -1639,14 +1635,17 @@ namespace Winfacturas
             {
                 case "0":
                     await ProcesarFacturasAsync(servidor, user, password, bases, empresa);
+                    Application.Exit();
                     break;
 
                 case "1":
                     await ProcesarNotasCreditoAsync(servidor, user, password, bases, empresa);
+                    Application.Exit();
                     break;
 
                 case "2":
                     await ProcesarOrdenesAsync(servidor, user, password, bases, empresa);
+                    Application.Exit();
                     break;
                 case "3":
                     await ProcesarPagosAsync_ParaleloControlado(servidor, user, password, bases);
@@ -1663,6 +1662,13 @@ namespace Winfacturas
         // 🧾 FACTURAS
         // ============================================
 
+        private string SubstringSafe(object value, int start, int length)
+        {
+            var s = value?.ToString();
+            return !string.IsNullOrEmpty(s) && s.Length >= start + length
+                ? s.Substring(start, length)
+                : "";
+        }
 
         private async Task ProcesarFacturasAsync(
     string servidor,
@@ -1671,79 +1677,140 @@ namespace Winfacturas
     string bases,
     string empresa)
         {
-            var facturas = new JArray();
-            var errores = new List<string>();
-
+            // =========================
+            // UI INICIAL
+            // =========================
             progressBarFacturas.Visible = true;
-            progressBarFacturas.Value = 0;
             progressBarFacturas.Style = ProgressBarStyle.Blocks;
+            progressBarFacturas.Value = 0;
+            lblProgresoFacturas.Visible = true;
 
-            int totalSeleccionadas = dataGridView1.Rows.Cast<DataGridViewRow>()
-                .Count(r => (r.Cells["Seleccionar"].Value is bool s) && s);
+            var errores = new List<string>();
+            var facturas = new JArray();
 
-            if (totalSeleccionadas == 0)
+            int empresaInt = empresa == "ICG" ? 1 : 0;
+
+            // =========================
+            // VALIDAR SELECCIÓN
+            // =========================
+            var filasSeleccionadas = dataGridView1.Rows
+                .Cast<DataGridViewRow>()
+                .Where(r => r.Cells["Seleccionar"].Value is bool b && b)
+                .ToList();
+
+            if (!filasSeleccionadas.Any())
             {
                 MessageBox.Show("No hay facturas seleccionadas.");
                 progressBarFacturas.Visible = false;
+                lblProgresoFacturas.Visible = false;
                 return;
             }
 
-            progressBarFacturas.Maximum = totalSeleccionadas;
+            progressBarFacturas.Maximum = filasSeleccionadas.Count;
+
+            // =========================
+            // ARMADO DE FACTURAS
+            // =========================
+            SemaphoreSlim sqlSemaphore = new SemaphoreSlim(4);
             int procesadas = 0;
 
-            foreach (DataGridViewRow row in dataGridView1.Rows)
+            try
             {
-                try
+                var tareasArmado = filasSeleccionadas.Select(async row =>
                 {
-                    bool seleccionado = row.Cells["Seleccionar"].Value != null &&
-                                        Convert.ToBoolean(row.Cells["Seleccionar"].Value);
-                    if (!seleccionado) continue;
+                    await sqlSemaphore.WaitAsync();
 
-                    DateTime fechaDoc = DateTime.TryParse(
-                        row.Cells["fecha"].Value?.ToString(),
-                        out DateTime f) ? f : DateTime.Now;
-
-                    string cardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
-                    if (string.IsNullOrWhiteSpace(cardCode))
-                        throw new Exception("Factura sin CardCode");
-
-                    JObject factura = new JObject
+                    try
                     {
-                        ["DocDate"] = DateTime.Now.ToString("yyyyMMdd"),
-                        ["DocDueDate"] = DateTime.Now.AddDays(1).ToString("yyyyMMdd"),
-                        ["CardCode"] = cardCode,
-                        ["NumAtCard"] = row.Cells["numerofactura"].Value?.ToString(),
-                        ["Series"] = Convert.ToInt32(row.Cells["Series"].Value),
-                        ["Comments"] = "VENTAS",
-                        ["JournalMemo"] = "VENTAS",
-                        ["U_EXX_SISTEMA"] = empresa,
-                        ["TaxDate"] = fechaDoc,
-                        ["PaymentType"] = row.Cells["formapago"].Value?.ToString() ?? "Efectivo",
-                        ["DocumentLines"] = await ObtenerDetalleFacturaSqlAsync(
-                            Convert.ToInt32(row.Cells["idfactura"].Value),
-                            row.Cells["codigocv"].Value?.ToString())
-                    };
+                        DateTime fechaDoc = DateTime.TryParse(
+                            row.Cells["fecha"].Value?.ToString(),
+                            out var f) ? f : DateTime.Now;
 
-                    facturas.Add(factura);
-                    procesadas++;
-                }
-                catch (Exception ex)
-                {
-                    errores.Add(ex.Message);
-                }
-                finally
-                {
-                    progressBarFacturas.Value = procesadas;
-                    await Task.Delay(30);
-                }
+                        string cardCode = GenerarCardCode(
+                            row.Cells["idcliente"].Value?.ToString());
+
+                        if (string.IsNullOrWhiteSpace(cardCode))
+                            throw new Exception("Factura sin CardCode");
+
+                        decimal docTotal = Convert.ToDecimal(row.Cells["valortotalfactura"].Value ?? 0);
+
+                        JObject factura = new JObject
+                        {
+                            ["DocDate"] = DateTime.Now.ToString("yyyyMMdd"),
+                            ["DocDueDate"] = DateTime.Now.AddDays(1).ToString("yyyyMMdd"),
+                            ["TaxDate"] = fechaDoc,
+                            ["CardCode"] = cardCode,
+                            ["NumAtCard"] = row.Cells["numerofactura"].Value?.ToString(),
+                            ["Series"] = Convert.ToInt32(row.Cells["Series"].Value),
+                            ["Comments"] = "VENTAS",
+                            ["JournalMemo"] = "VENTAS",
+                            ["U_Exx_IP_Pago"] = "01",
+                            ["U_tipo_comprob"] = "18",
+                            ["U_NUM_AUTOR"] = row.Cells["numeroautorizacion"].Value?.ToString(),
+                            ["FederalTaxID"] = row.Cells["idcliente"].Value?.ToString(),
+                            ["U_EXX_SISTEMA"] = empresa,
+                            ["U_EXX_PV"] = row.Cells["codigocv"].Value?.ToString(),
+                            ["DocTotal"] = docTotal,
+
+                            ["U_SER_EST"] = SubstringSafe(row.Cells["numerofactura"].Value, 0, 3),
+                            ["U_SER_PE"] = SubstringSafe(row.Cells["numerofactura"].Value, 3, 3),
+
+
+                            ["U_DOC_DECLARABLE"] = "S",
+                            ["FolioPrefixString"] = "FV",
+                            ["FolioNumber"] = row.Cells["folio"].Value?.ToString(),
+                            ["PaymentType"] = row.Cells["formapago"].Value?.ToString() ?? "Efectivo",
+                            ["DocumentLines"] = await ObtenerDetalleFacturaSqlAsync(
+                                Convert.ToInt32(row.Cells["idfactura"].Value),
+                                row.Cells["codigocv"].Value?.ToString())
+                        };
+
+                        lock (facturas)
+                        {
+                            facturas.Add(factura);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        lock (errores)
+                        {
+                            errores.Add(ex.Message);
+                        }
+                    }
+                    finally
+                    {
+                        int actual = Interlocked.Increment(ref procesadas);
+
+                        if (!IsDisposed && IsHandleCreated)
+                        {
+                            BeginInvoke((Action)(() =>
+                            {
+                                progressBarFacturas.Value = actual;
+                            }));
+                        }
+
+                        sqlSemaphore.Release();
+                    }
+                });
+
+                await Task.WhenAll(tareasArmado);
+            }
+            finally
+            {
+                sqlSemaphore.Dispose();
             }
 
             if (!facturas.Any())
             {
                 MessageBox.Show("No hay facturas válidas.");
+                progressBarFacturas.Visible = false;
+                lblProgresoFacturas.Visible = false;
                 return;
             }
 
+            // =========================
+            // ENVÍO A SAP
+            // =========================
             lblProgresoFacturas.Text = "Enviando facturas a SAP...";
             progressBarFacturas.Style = ProgressBarStyle.Marquee;
 
@@ -1757,14 +1824,469 @@ namespace Winfacturas
 
             var service = new InvoiceServices(login);
 
-            // 🔹 1️⃣ PROCESAR FACTURAS
-            await service.ProcesarFacturasAsync(facturas, empresa);
+            try
+            {
+                await service.ProcesarFacturasAsync(facturas, empresa);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error enviando facturas a SAP:\n" + ex.Message,
+                    "Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
 
-            // 🔹 2️⃣ PROCESAR PAGOS (BACKGROUND)
+            // =========================
+            // WORKER DE PAGOS (ESPERADO)
+            // =========================
+            lblProgresoFacturas.Text = "Procesando pagos pendientes...";
+            progressBarFacturas.Style = ProgressBarStyle.Marquee;
+
+            _pagosCts?.Cancel();
+            _pagosCts = new CancellationTokenSource();
+
+            ResultadoPagos resultadoPagos = null;
+
+            try
+            {
+                resultadoPagos =
+                    await service.WorkerPagosAsync(empresaInt, _pagosCts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                resultadoPagos = new ResultadoPagos { Procesados = 0, Errores = 0 };
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error procesando pagos:\n" + ex.Message,
+                    "Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
+            finally
+            {
+                if (!IsDisposed && IsHandleCreated)
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        progressBarFacturas.Visible = false;
+                        progressBarFacturas.Style = ProgressBarStyle.Blocks;
+                        lblProgresoFacturas.Visible = false;
+                    }));
+                }
+            }
+
+            // =========================
+            // MENSAJE FINAL
+            // =========================
+            string mensajeFinal;
+
+            if (resultadoPagos != null && resultadoPagos.Errores > 0)
+            {
+                mensajeFinal =
+                    "Proceso finalizado con observaciones.\n\n" +
+                    $"• Pagos procesados: {resultadoPagos.Procesados}\n" +
+                    $"• Errores en pagos: {resultadoPagos.Errores}";
+            }
+            else
+            {
+                mensajeFinal =
+                    "✅ Proceso finalizado correctamente.\n\n" +
+                    $"• Pagos procesados: {resultadoPagos?.Procesados ?? 0}\n" +
+                    "• Estado: Completado";
+            }
+
+            MessageBox.Show(
+                mensajeFinal,
+                "Resultado del proceso",
+                MessageBoxButtons.OK,
+                resultadoPagos != null && resultadoPagos.Errores > 0
+                    ? MessageBoxIcon.Warning
+                    : MessageBoxIcon.Information
+            );
+        }
+
+
+
+
+        private async Task ProcesarFacturasAsync1(
+    string servidor,
+    string user,
+    string password,
+    string bases,
+    string empresa)
+        {
+            progressBarFacturas.Visible = true;
+            progressBarFacturas.Style = ProgressBarStyle.Blocks;
+            progressBarFacturas.Value = 0;
+            lblProgresoFacturas.Visible = true;
+
+            var errores = new List<string>();
+            var facturas = new JArray();
+
+            int empresaInt = empresa == "ICG" ? 1 : 0;
+
+            var filasSeleccionadas = dataGridView1.Rows
+                .Cast<DataGridViewRow>()
+                .Where(r => r.Cells["Seleccionar"].Value is bool b && b)
+                .ToList();
+
+            if (!filasSeleccionadas.Any())
+            {
+                MessageBox.Show("No hay facturas seleccionadas.");
+                progressBarFacturas.Visible = false;
+                lblProgresoFacturas.Visible = false;
+                return;
+            }
+
+            progressBarFacturas.Maximum = filasSeleccionadas.Count;
+
+            SemaphoreSlim sqlSemaphore = new SemaphoreSlim(4);
+            int procesadas = 0;
+
+            try
+            {
+                // 🔹 ARMADO DE FACTURAS (PARALELO CONTROLADO)
+                var tareasArmado = filasSeleccionadas.Select(async row =>
+                {
+                    await sqlSemaphore.WaitAsync();
+
+                    try
+                    {
+                        DateTime fechaDoc = DateTime.TryParse(
+                            row.Cells["fecha"].Value?.ToString(),
+                            out var f) ? f : DateTime.Now;
+
+                        string cardCode = GenerarCardCode(
+                            row.Cells["idcliente"].Value?.ToString());
+
+                        if (string.IsNullOrWhiteSpace(cardCode))
+                            throw new Exception("Factura sin CardCode");
+
+                        JObject factura = new JObject
+                        {
+                            ["DocDate"] = DateTime.Now.ToString("yyyyMMdd"),
+                            ["DocDueDate"] = DateTime.Now.AddDays(1).ToString("yyyyMMdd"),
+                            ["TaxDate"] = fechaDoc,
+                            ["CardCode"] = cardCode,
+                            ["NumAtCard"] = row.Cells["numerofactura"].Value?.ToString(),
+                            ["Series"] = Convert.ToInt32(row.Cells["Series"].Value),
+                            ["Comments"] = "VENTAS",
+                            ["JournalMemo"] = "VENTAS",
+                            ["U_Exx_IP_Pago"] = "01",
+                            ["U_tipo_comprob"] = "18",
+                            ["U_NUM_AUTOR"] = row.Cells["numeroautorizacion"].Value?.ToString(),
+                            ["FederalTaxID"] = row.Cells["idcliente"].Value?.ToString(),
+                            ["U_EXX_SISTEMA"] = empresa,
+                            ["U_EXX_PV"] = row.Cells["codigocv"].Value?.ToString(),
+                            ["U_SER_EST"] = row.Cells["numerofactura"].Value?.ToString()?.Substring(0, 3),
+                            ["U_SER_PE"] = row.Cells["numerofactura"].Value?.ToString()?.Substring(3, 3),
+                            ["U_DOC_DECLARABLE"] = "S",
+                            ["FolioPrefixString"] = "FV",
+                            ["FolioNumber"] = row.Cells["folio"].Value?.ToString(),
+                            ["PaymentType"] = row.Cells["formapago"].Value?.ToString() ?? "Efectivo",
+                            ["DocumentLines"] = await ObtenerDetalleFacturaSqlAsync(
+                                Convert.ToInt32(row.Cells["idfactura"].Value),
+                                row.Cells["codigocv"].Value?.ToString())
+                        };
+
+                        lock (facturas)
+                        {
+                            facturas.Add(factura);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        lock (errores)
+                        {
+                            errores.Add(ex.Message);
+                        }
+                    }
+                    finally
+                    {
+                        int actual = Interlocked.Increment(ref procesadas);
+
+                        if (!IsDisposed && IsHandleCreated)
+                        {
+                            BeginInvoke((Action)(() =>
+                            {
+                                progressBarFacturas.Value = actual;
+                            }));
+                        }
+
+                        sqlSemaphore.Release();
+                    }
+                });
+
+                await Task.WhenAll(tareasArmado);
+            }
+            finally
+            {
+                sqlSemaphore.Dispose();
+            }
+
+            if (!facturas.Any())
+            {
+                MessageBox.Show("No hay facturas válidas.");
+                progressBarFacturas.Visible = false;
+                lblProgresoFacturas.Visible = false;
+                return;
+            }
+
+            // 🔹 ENVÍO A SAP
+            lblProgresoFacturas.Text = "Enviando facturas a SAP...";
+            progressBarFacturas.Style = ProgressBarStyle.Marquee;
+
+            var login = new Login_
+            {
+                url = servidor,
+                user = user,
+                password = password,
+                bases = bases
+            };
+
+            var service = new InvoiceServices(login);
+
+            try
+            {
+                await service.ProcesarFacturasAsync(facturas, empresa);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error enviando facturas a SAP:\n" + ex.Message,
+                    "Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
+
+            // 🔹 PROCESO DE PAGOS (ESPERADO, NO EN BACKGROUND)
             lblProgresoFacturas.Text = "Procesando pagos pendientes...";
 
+            _pagosCts?.Cancel();
             _pagosCts = new CancellationTokenSource();
-            int empresaInt = empresa == "ICG" ? 0 : 1;
+
+            try
+            {
+                //     await service.WorkerPagosAsync(empresaInt, _pagosCts.Token);
+
+                var resultadoPagos =
+    await service.WorkerPagosAsync(empresaInt, _pagosCts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // cancelación controlada
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error procesando pagos:\n" + ex.Message,
+                    "Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                if (!IsDisposed && IsHandleCreated)
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        progressBarFacturas.Visible = false;
+                        progressBarFacturas.Style = ProgressBarStyle.Blocks;
+                        lblProgresoFacturas.Visible = false;
+                    }));
+                }
+            }
+
+            //// 🔹 MENSAJE FINAL
+            //if (errores.Any())
+            //{
+            //    MessageBox.Show(
+            //        $"Facturas procesadas con errores:\n{string.Join("\n", errores)}",
+            //        "Resultado",
+            //        MessageBoxButtons.OK,
+            //        MessageBoxIcon.Warning);
+            //}
+            //else
+            //{
+            //    MessageBox.Show(
+            //        "Facturas y pagos procesados correctamente.",
+            //        "Éxito",
+            //        MessageBoxButtons.OK,
+            //        MessageBoxIcon.Information);
+            //}
+
+
+        }
+
+
+
+        /*
+
+        private async Task ProcesarFacturasAsync(
+string servidor,
+string user,
+string password,
+string bases,
+string empresa)
+        {
+            progressBarFacturas.Visible = true;
+            progressBarFacturas.Style = ProgressBarStyle.Blocks;
+            progressBarFacturas.Value = 0;
+
+            var errores = new List<string>();
+            var facturas = new JArray();
+
+            int empresaInt = empresa == "ICG" ? 1 : 0;
+
+            var filasSeleccionadas = dataGridView1.Rows
+                .Cast<DataGridViewRow>()
+                .Where(r => r.Cells["Seleccionar"].Value is bool b && b)
+                .ToList();
+
+            if (!filasSeleccionadas.Any())
+            {
+                MessageBox.Show("No hay facturas seleccionadas.");
+                progressBarFacturas.Visible = false;
+                return;
+            }
+
+            progressBarFacturas.Maximum = filasSeleccionadas.Count;
+
+            // 🔹 SEMÁFORO PARA ARMADO (SQL SAFE)
+            SemaphoreSlim sqlSemaphore = null;
+
+            try
+            {
+                sqlSemaphore = new SemaphoreSlim(4); // 👈 ajusta si quieres
+                int procesadas = 0;
+
+                var tareasArmado = filasSeleccionadas.Select(async row =>
+                {
+                    await sqlSemaphore.WaitAsync();
+
+                    try
+                    {
+                        DateTime fechaDoc = DateTime.TryParse(
+                            row.Cells["fecha"].Value?.ToString(),
+                            out var f) ? f : DateTime.Now;
+
+                        string cardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+                        if (string.IsNullOrWhiteSpace(cardCode))
+                            throw new Exception("Factura sin CardCode");
+
+                        JObject factura = new JObject
+                        {
+                            ["DocDate"] = DateTime.Now.ToString("yyyyMMdd"),
+                            ["DocDueDate"] = DateTime.Now.AddDays(1).ToString("yyyyMMdd"),
+                            ["TaxDate"] = fechaDoc,
+                            ["CardCode"] = cardCode,
+                            ["NumAtCard"] = row.Cells["numerofactura"].Value?.ToString(),
+                            ["Series"] = Convert.ToInt32(row.Cells["Series"].Value),
+                            ["Comments"] = "VENTAS",
+                            ["JournalMemo"] = "VENTAS",
+                            ["U_Exx_IP_Pago"] = "01",
+                            ["U_tipo_comprob"] = "18",
+                            ["U_NUM_AUTOR"] = row.Cells["numeroautorizacion"].Value?.ToString(),
+                            ["FederalTaxID"] = row.Cells["idcliente"].Value?.ToString(),
+                            ["U_EXX_SISTEMA"] = empresa,
+                            ["U_EXX_PV"] = row.Cells["codigocv"].Value?.ToString(),
+                            ["U_SER_EST"] = row.Cells["numerofactura"].Value?.ToString()?.Substring(0, 3),
+                            ["U_SER_PE"] = row.Cells["numerofactura"].Value?.ToString()?.Substring(3, 3),
+                            ["U_DOC_DECLARABLE"] = "N",
+
+                            ["FolioPrefixString"] = "FV",
+                            ["FolioNumber"] = row.Cells["folio"].Value?.ToString(),
+                            //  ["VatSum"] = "N",
+
+                            ["PaymentType"] = row.Cells["formapago"].Value?.ToString() ?? "Efectivo",
+                            ["DocumentLines"] = await ObtenerDetalleFacturaSqlAsync(
+                                                           Convert.ToInt32(row.Cells["idfactura"].Value),
+                                                           row.Cells["codigocv"].Value?.ToString())
+                        };
+
+
+                        lock (facturas)
+                        {
+                            facturas.Add(factura);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        lock (errores)
+                        {
+                            errores.Add(ex.Message);
+                        }
+                    }
+                    finally
+                    {
+                        int actual = Interlocked.Increment(ref procesadas);
+
+                        if (!IsDisposed && IsHandleCreated)
+                        {
+                            BeginInvoke((Action)(() =>
+                            {
+                                progressBarFacturas.Value = actual;
+                            }));
+                        }
+
+                        sqlSemaphore.Release();
+                    }
+                });
+
+                await Task.WhenAll(tareasArmado);
+            }
+            finally
+            {
+                if (sqlSemaphore != null)
+                    sqlSemaphore.Dispose();
+            }
+
+            if (!facturas.Any())
+            {
+                MessageBox.Show("No hay facturas válidas.");
+                progressBarFacturas.Visible = false;
+                return;
+            }
+
+            // 🔹 ENVÍO A SAP
+            lblProgresoFacturas.Text = "Enviando facturas a SAP...";
+            progressBarFacturas.Style = ProgressBarStyle.Marquee;
+
+            var login = new Login_
+            {
+                url = servidor,
+                user = user,
+                password = password,
+                bases = bases
+            };
+
+            var service = new InvoiceServices(login);
+
+            try
+            {
+                await service.ProcesarFacturasAsync(facturas, empresa);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Error enviando facturas a SAP:\n" + ex.Message,
+                    "Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
+
+            // 🔹 WORKER DE PAGOS
+            lblProgresoFacturas.Text = "Procesando pagos pendientes...";
+
+            _pagosCts?.Cancel();
+            _pagosCts = new CancellationTokenSource();
 
             _ = Task.Run(async () =>
             {
@@ -1772,30 +2294,30 @@ namespace Winfacturas
                 {
                     await service.WorkerPagosAsync(empresaInt, _pagosCts.Token);
                 }
-                catch (OperationCanceledException)
-                {
-                    Console.WriteLine("⛔ Pagos cancelados.");
-                }
+                catch (OperationCanceledException) { }
                 catch (Exception ex)
                 {
-                    Console.WriteLine("❌ Error en pagos: " + ex.Message);
+                    Console.WriteLine("❌ Error pagos: " + ex.Message);
                 }
                 finally
                 {
-                    // 🔹 Volver a UI thread
-                    this.Invoke((Action)(() =>
+                    if (!IsDisposed && IsHandleCreated)
                     {
-                        progressBarFacturas.Visible = false;
-                        progressBarFacturas.Style = ProgressBarStyle.Blocks;
-                        lblProgresoFacturas.Visible = false;
-                    }));
+                        BeginInvoke((Action)(() =>
+                        {
+                            progressBarFacturas.Visible = false;
+                            progressBarFacturas.Style = ProgressBarStyle.Blocks;
+                            lblProgresoFacturas.Visible = false;
+                        }));
+                    }
                 }
             });
 
+            // 🔹 MENSAJE FINAL
             if (errores.Any())
             {
                 MessageBox.Show(
-                    $"Se procesaron con errores:\n{string.Join("\n", errores)}",
+                    $"Facturas procesadas con errores:\n{string.Join("\n", errores)}",
                     "Resultado",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
@@ -1803,17 +2325,352 @@ namespace Winfacturas
             else
             {
                 MessageBox.Show(
-                    "Facturas enviadas correctamente.\nLos pagos se están procesando en segundo plano.",
+                    "Facturas enviadas correctamente.\nLos pagos se procesan en segundo plano.",
                     "Éxito",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
             }
         }
 
+        */
+
+        /*
+                private async Task ProcesarFacturasAsync(
+            string servidor,
+            string user,
+            string password,
+            string bases,
+            string empresa)
+                {
+                    progressBarFacturas.Visible = true;
+                    progressBarFacturas.Style = ProgressBarStyle.Blocks;
+                    progressBarFacturas.Value = 0;
+
+                    var facturas = new JArray();
+                    var errores = new List<string>();
+
+                    int empresaInt = empresa == "ICG" ? 1 : 0;
+
+                    var filasSeleccionadas = dataGridView1.Rows
+                        .Cast<DataGridViewRow>()
+                        .Where(r => r.Cells["Seleccionar"].Value is bool b && b)
+                        .ToList();
+
+                    if (!filasSeleccionadas.Any())
+                    {
+                        MessageBox.Show("No hay facturas seleccionadas.");
+                        progressBarFacturas.Visible = false;
+                        return;
+                    }
+
+                    progressBarFacturas.Maximum = filasSeleccionadas.Count;
+                    int procesadas = 0;
+
+                    // 🔹 1️⃣ ARMAR FACTURAS
+                    foreach (var row in filasSeleccionadas)
+                    {
+                        try
+                        {
+                            DateTime fechaDoc = DateTime.TryParse(
+                                row.Cells["fecha"].Value?.ToString(),
+                                out var f) ? f : DateTime.Now;
+
+                            string cardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+                            if (string.IsNullOrWhiteSpace(cardCode))
+                                throw new Exception("Factura sin CardCode");
+
+                            JObject factura = new JObject
+                            {
+                                ["DocDate"] = DateTime.Now.ToString("yyyyMMdd"),
+                                ["DocDueDate"] = DateTime.Now.AddDays(1).ToString("yyyyMMdd"),
+                                ["TaxDate"] = fechaDoc,
+                                ["CardCode"] = cardCode,
+                                ["NumAtCard"] = row.Cells["numerofactura"].Value?.ToString(),
+                                ["Series"] = Convert.ToInt32(row.Cells["Series"].Value),
+                                ["Comments"] = "VENTAS",
+                                ["JournalMemo"] = "VENTAS",
+                                ["U_Exx_IP_Pago"] = "01",
+                                ["U_tipo_comprob"] = "18",
+                                ["U_NUM_AUTOR"] = row.Cells["numeroautorizacion"].Value?.ToString(),
+                                ["FederalTaxID"] = row.Cells["idcliente"].Value?.ToString(),
+                                ["U_EXX_SISTEMA"] = empresa,
+                                ["U_EXX_PV"] = row.Cells["codigocv"].Value?.ToString(),
+                                ["U_SER_EST"] = row.Cells["numerofactura"].Value?.ToString()?.Substring(0, 3),
+                                ["U_SER_PE"] = row.Cells["numerofactura"].Value?.ToString()?.Substring(3, 3),
+                                ["U_DOC_DECLARABLE"] = "N",
+
+                                ["FolioPrefixString"] = "FV",
+                                ["FolioNumber"] = row.Cells["folio"].Value?.ToString(),
+                                //  ["VatSum"] = "N",
+
+                                ["PaymentType"] = row.Cells["formapago"].Value?.ToString() ?? "Efectivo",
+                                ["DocumentLines"] = await ObtenerDetalleFacturaSqlAsync(
+                                    Convert.ToInt32(row.Cells["idfactura"].Value),
+                                    row.Cells["codigocv"].Value?.ToString())
+                            };
 
 
 
 
+
+
+                            facturas.Add(factura);
+                        }
+                        catch (Exception ex)
+                        {
+                            errores.Add(ex.Message);
+                        }
+                        finally
+                        {
+                            procesadas++;
+                            progressBarFacturas.Value = procesadas;
+                            await Task.Delay(20);
+                        }
+                    }
+
+
+
+
+                    if (!facturas.Any())
+                    {
+                        MessageBox.Show("No hay facturas válidas.");
+                        progressBarFacturas.Visible = false;
+                        return;
+                    }
+
+                    // 🔹 2️⃣ ENVÍO A SAP
+                    lblProgresoFacturas.Text = "Enviando facturas a SAP...";
+                    progressBarFacturas.Style = ProgressBarStyle.Marquee;
+
+                    var login = new Login_
+                    {
+                        url = servidor,
+                        user = user,
+                        password = password,
+                        bases = bases
+                    };
+
+                    var service = new InvoiceServices(login);
+
+                    try
+                    {
+                        await service.ProcesarFacturasAsync(facturas, empresa);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(
+                            "Error enviando facturas a SAP:\n" + ex.Message,
+                            "Error",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Error);
+
+                        progressBarFacturas.Visible = false;
+                        return;
+                    }
+
+                    // 🔹 3️⃣ WORKER DE PAGOS
+                    lblProgresoFacturas.Text = "Procesando pagos pendientes...";
+
+                    _pagosCts?.Cancel();
+                    _pagosCts = new CancellationTokenSource();
+
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await service.WorkerPagosAsync(empresaInt, _pagosCts.Token);
+                        }
+                        catch (OperationCanceledException) { }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine("❌ Error pagos: " + ex.Message);
+                        }
+                        finally
+                        {
+                            if (!IsDisposed && IsHandleCreated)
+                            {
+                                BeginInvoke((Action)(() =>
+                                {
+                                    progressBarFacturas.Visible = false;
+                                    progressBarFacturas.Style = ProgressBarStyle.Blocks;
+                                    lblProgresoFacturas.Visible = false;
+                                }));
+                            }
+                        }
+                    });
+
+                    // 🔹 4️⃣ MENSAJE FINAL
+                    if (errores.Any())
+                    {
+                        MessageBox.Show(
+                            $"Facturas procesadas con errores:\n{string.Join("\n", errores)}",
+                            "Resultado",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                    }
+                    else
+                    {
+                        MessageBox.Show(
+                            "Facturas enviadas correctamente.\nLos pagos se procesan en segundo plano.",
+                            "Éxito",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    }
+                }
+                */
+
+
+        /*
+                private async Task ProcesarFacturasAsync(
+            string servidor,
+            string user,
+            string password,
+            string bases,
+            string empresa)
+                {
+                    var facturas = new JArray();
+                    var errores = new List<string>();
+
+                    progressBarFacturas.Visible = true;
+                    progressBarFacturas.Value = 0;
+                    progressBarFacturas.Style = ProgressBarStyle.Blocks;
+
+                    int empresaInt = empresa == "ICG" ? 1 : 0;
+
+                    int totalSeleccionadas = dataGridView1.Rows.Cast<DataGridViewRow>()
+                        .Count(r => (r.Cells["Seleccionar"].Value is bool s) && s);
+
+                    if (totalSeleccionadas == 0)
+                    {
+                        MessageBox.Show("No hay facturas seleccionadas.");
+                        progressBarFacturas.Visible = false;
+                        return;
+                    }
+
+                    progressBarFacturas.Maximum = totalSeleccionadas;
+                    int procesadas = 0;
+
+                    foreach (DataGridViewRow row in dataGridView1.Rows)
+                    {
+                        try
+                        {
+                            bool seleccionado = row.Cells["Seleccionar"].Value != null &&
+                                                Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+                            if (!seleccionado) continue;
+
+                            DateTime fechaDoc = DateTime.TryParse(
+                                row.Cells["fecha"].Value?.ToString(),
+                                out DateTime f) ? f : DateTime.Now;
+
+                            string cardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+                            if (string.IsNullOrWhiteSpace(cardCode))
+                                throw new Exception("Factura sin CardCode");
+
+                            JObject factura = new JObject
+                            {
+                                ["DocDate"] = DateTime.Now.ToString("yyyyMMdd"),
+                                ["DocDueDate"] = DateTime.Now.AddDays(1).ToString("yyyyMMdd"),
+                                ["CardCode"] = cardCode,
+                                ["NumAtCard"] = row.Cells["numerofactura"].Value?.ToString(),
+                                ["Series"] = Convert.ToInt32(row.Cells["Series"].Value),
+                                ["Comments"] = "VENTAS",
+                                ["JournalMemo"] = "VENTAS",
+                                ["U_EXX_SISTEMA"] = empresa,
+                                ["TaxDate"] = fechaDoc,
+                                ["PaymentType"] = row.Cells["formapago"].Value?.ToString() ?? "Efectivo",
+                                ["DocumentLines"] = await ObtenerDetalleFacturaSqlAsync(
+                                    Convert.ToInt32(row.Cells["idfactura"].Value),
+                                    row.Cells["codigocv"].Value?.ToString())
+                            };
+
+                            facturas.Add(factura);
+                            procesadas++;
+                        }
+                        catch (Exception ex)
+                        {
+                            errores.Add(ex.Message);
+                        }
+                        finally
+                        {
+                            progressBarFacturas.Value = procesadas;
+                            await Task.Delay(30);
+                        }
+                    }
+
+                    if (!facturas.Any())
+                    {
+                        MessageBox.Show("No hay facturas válidas.");
+                        return;
+                    }
+
+                    lblProgresoFacturas.Text = "Enviando facturas a SAP...";
+                    progressBarFacturas.Style = ProgressBarStyle.Marquee;
+
+                    var login = new Login_
+                    {
+                        url = servidor,
+                        user = user,
+                        password = password,
+                        bases = bases
+                    };
+
+                    var service = new InvoiceServices(login);
+
+                    // 🔹 1️⃣ PROCESAR FACTURAS
+                    await service.ProcesarFacturasAsync(facturas, empresa);
+
+                    // 🔹 2️⃣ PROCESAR PAGOS (BACKGROUND)
+                    lblProgresoFacturas.Text = "Procesando pagos pendientes...";
+
+                    _pagosCts = new CancellationTokenSource();
+
+
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await service.WorkerPagosAsync(empresaInt, _pagosCts.Token);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            Console.WriteLine("⛔ Pagos cancelados.");
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine("❌ Error en pagos: " + ex.Message);
+                        }
+                        finally
+                        {
+                            // 🔹 Volver a UI thread
+                            this.Invoke((Action)(() =>
+                            {
+                                progressBarFacturas.Visible = false;
+                                progressBarFacturas.Style = ProgressBarStyle.Blocks;
+                                lblProgresoFacturas.Visible = false;
+                            }));
+                        }
+                    });
+
+                    if (errores.Any())
+                    {
+                        MessageBox.Show(
+                            $"Se procesaron con errores:\n{string.Join("\n", errores)}",
+                            "Resultado",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                    }
+                    else
+                    {
+                        MessageBox.Show(
+                            "Facturas enviadas correctamente.\nLos pagos se están procesando en segundo plano.",
+                            "Éxito",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    }
+                }
+
+
+                */
         // ============================================
         // 🧾 Pagos
         // ============================================
@@ -2164,7 +3021,7 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
                     ["Series"] = 10,
                     ["U_EXX_SISTEMA"] = empresa,
                     ["NumAtCard"]= numfactura,
-
+                    ["TaxDate"] = docdate,
                     ["FederalTaxID"]= row.Cells["idcliente"].Value?.ToString(),
                     ["DiscountPercent"]=0,
                     ["VatSum"]= totalivas ,

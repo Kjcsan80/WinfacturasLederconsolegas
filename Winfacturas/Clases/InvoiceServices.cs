@@ -1955,56 +1955,126 @@ namespace Winfacturas.Clases
             }
         }
 
-        public async Task<string> GrabarOrdendeVentaAsync(JObject cabecera)
+        //public async Task<string> GrabarOrdendeVentaAsync(JObject cabecera)
+        //{
+        //    string sessionId = string.Empty;
+
+        //    try
+        //    {
+        //        // 1️⃣ Iniciar sesión en SAP
+        //        sessionId = _conexion.Cl_login(_login);
+
+        //        if (string.IsNullOrEmpty(sessionId))
+        //        {
+        //            Console.WriteLine("❌ Error: No se pudo iniciar sesión en SAP.");
+        //            return "0";
+        //        }
+
+        //        // 2️⃣ Enviar la orden al Service Layer
+        //        string docEntry = await _conexion.GrabarOrdendeVentaSapAsync(cabecera, sessionId);
+
+        //        if (docEntry != "0")
+        //        {
+        //            Console.WriteLine($"✅ Orden registrada en SAP con DocEntry {docEntry}");
+
+        //            // 3️⃣ Actualizar estado en MySQL
+        //            string numAtCard = cabecera["NumAtCard"]?.ToString();
+        //            if (!string.IsNullOrEmpty(numAtCard))
+        //            {
+        //               await _bpmysql.MarcarOrdendeVentaProcesadaSqlAsync(numAtCard, 1,docEntry);
+        //                Console.WriteLine($"📌 Estado actualizado en MySQL para NumAtCard {numAtCard}");
+        //            }
+        //        }
+        //        else
+        //        {
+        //            await GmailHelper.SendBatchResponseViaGmailAsync($" No se pudo actualizar la Orden { cabecera.ToString()}");
+        //            Console.WriteLine("❌ No se pudo registrar la orden en SAP.");
+        //        }
+
+        //        return docEntry; // ✅ Devuelve siempre algo
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        Console.WriteLine($"❌ Error en GrabarOrdendeVentaAsync: {ex.Message}");
+        //        return "0";
+        //    }
+        //    finally
+        //    {
+        //        // 4️⃣ Cerrar sesión SAP siempre
+        //        if (!string.IsNullOrEmpty(sessionId))
+        //            _conexion.cl_logout(_login, sessionId);
+        //    }
+        //}
+
+
+        public async Task<string> GrabarOrdenVentaAsync(
+    JObject cabecera,
+    IProgress<ProgresoProceso> progress = null)
         {
-            string sessionId = string.Empty;
+            string sessionId = null;
 
             try
             {
-                // 1️⃣ Iniciar sesión en SAP
+                progress?.Report(new ProgresoProceso
+                {
+                    Porcentaje = 10,
+                    Mensaje = "Iniciando sesión en SAP..."
+                });
+
                 sessionId = _conexion.Cl_login(_login);
 
                 if (string.IsNullOrEmpty(sessionId))
+                    throw new Exception("No se pudo iniciar sesión en SAP");
+
+                progress?.Report(new ProgresoProceso
                 {
-                    Console.WriteLine("❌ Error: No se pudo iniciar sesión en SAP.");
-                    return "0";
+                    Porcentaje = 40,
+                    Mensaje = "Grabando Orden de Venta en SAP..."
+                });
+
+                var docEntry = await _conexion.GrabarOrdendeVentaSapAsync(cabecera, sessionId);
+
+                if (string.IsNullOrEmpty(docEntry) || docEntry == "0")
+                    throw new Exception("SAP no devolvió DocEntry");
+
+                progress?.Report(new ProgresoProceso
+                {
+                    Porcentaje = 70,
+                    Mensaje = "Actualizando estado en MySQL..."
+                });
+
+                var numAtCard = cabecera["NumAtCard"]?.ToString();
+                if (!string.IsNullOrEmpty(numAtCard))
+                {
+                    await _bpmysql.MarcarOrdendeVentaProcesadaSqlAsync(numAtCard, 1, docEntry);
                 }
 
-                // 2️⃣ Enviar la orden al Service Layer
-                string docEntry = await _conexion.GrabarOrdendeVentaSapAsync(cabecera, sessionId);
-
-                if (docEntry != "0")
+                progress?.Report(new ProgresoProceso
                 {
-                    Console.WriteLine($"✅ Orden registrada en SAP con DocEntry {docEntry}");
+                    Porcentaje = 100,
+                    Mensaje = "Proceso finalizado correctamente"
+                });
 
-                    // 3️⃣ Actualizar estado en MySQL
-                    string numAtCard = cabecera["NumAtCard"]?.ToString();
-                    if (!string.IsNullOrEmpty(numAtCard))
-                    {
-                       await _bpmysql.MarcarOrdendeVentaProcesadaSqlAsync(numAtCard, 1);
-                        Console.WriteLine($"📌 Estado actualizado en MySQL para NumAtCard {numAtCard}");
-                    }
-                }
-                else
-                {
-                    await GmailHelper.SendBatchResponseViaGmailAsync($" No se pudo actualizar la Orden { cabecera.ToString()}");
-                    Console.WriteLine("❌ No se pudo registrar la orden en SAP.");
-                }
-
-                return docEntry; // ✅ Devuelve siempre algo
+                return docEntry;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"❌ Error en GrabarOrdendeVentaAsync: {ex.Message}");
+                progress?.Report(new ProgresoProceso
+                {
+                    Porcentaje = 0,
+                    Mensaje = "Error: " + ex.Message
+                });
+
+               
                 return "0";
             }
             finally
             {
-                // 4️⃣ Cerrar sesión SAP siempre
                 if (!string.IsNullOrEmpty(sessionId))
                     _conexion.cl_logout(_login, sessionId);
             }
         }
+
 
 
 
@@ -2038,7 +2108,11 @@ namespace Winfacturas.Clases
             return reader.IsDBNull(idx) ? 0 : reader.GetDecimal(idx);
         }
     }
-
+    public class ProgresoProceso
+    {
+        public int Porcentaje { get; set; }
+        public string Mensaje { get; set; } = string.Empty;
+    }
 
 
 }

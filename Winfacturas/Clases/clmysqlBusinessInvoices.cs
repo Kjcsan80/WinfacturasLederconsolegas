@@ -316,7 +316,7 @@ WHEN NOT MATCHED THEN
 
             return lista;
         }
-        public async Task MarcarOrdendeVentaProcesadaSqlAsync(string NumAtCard, int valorSAP = 1)
+        public async Task MarcarOrdendeVentaProcesadaSqlAsync(string NumAtCard, int valorSAP = 1, string docentry="")
         {
             if (string.IsNullOrWhiteSpace(NumAtCard))
                 throw new ArgumentException("El parámetro 'NumAtCard' no puede ser nulo o vacío.", nameof(NumAtCard));
@@ -334,7 +334,7 @@ WHEN NOT MATCHED THEN
                         // Parámetros
                         cmd.Parameters.AddWithValue("@p_IdNumeroMovimiento", NumAtCard);
                         cmd.Parameters.AddWithValue("@p_ValorSAP", valorSAP);
-
+                        cmd.Parameters.AddWithValue("@p_DocEntry", Convert.ToInt32(docentry));
                         await cmd.ExecuteNonQueryAsync();
                     }
                 }

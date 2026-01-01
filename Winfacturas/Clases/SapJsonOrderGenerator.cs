@@ -21,7 +21,7 @@ namespace Lederconsole.Modelos
         public string CostingCode { get; set; }
         public string CostingCode2 { get; set; }
         public string U_EXX_ESTA { get; set; }
-        public string U_EXX_TURNO { get; set; }
+         public string U_EXX_TURNO { get; set; }
     }
 
     public class SapOrder
@@ -29,6 +29,7 @@ namespace Lederconsole.Modelos
         public string Series { get; set; }
         public string CardCode { get; set; }
         public string DocDate { get; set; }
+        public string TaxDate { get; set; }
         public string DocDueDate { get; set; }
         public string Comments { get; set; }
        
@@ -43,14 +44,20 @@ namespace Lederconsole.Modelos
             if (row == null)
                 return null;
 
+            string docdate = "";
+            if (DateTime.TryParse(DateTime.UtcNow.ToString(), out DateTime parsedDate1))
+            { docdate = parsedDate1.ToString("yyyyMMdd"); }
+
             var order = new SapOrder
             {
                 Series = row["series"].ToString(),
                 CardCode = row["CardCode"].ToString(),
-                DocDate = Convert.ToDateTime(row["DocDate"]).ToString("yyyy-MM-dd"),
-                DocDueDate = Convert.ToDateTime(row["DocDueDate"]).ToString("yyyy-MM-dd"),
+                DocDate = docdate,
+                DocDueDate = docdate,
+                //Convert.ToDateTime(row["DocDueDate"]).ToString("yyyy-MM-dd"),
+                TaxDate = Convert.ToDateTime(row["DocDate"]).ToString("yyyy-MM-dd"),
                 Comments = "Orden creada desde Api Zencillo",
-                NumAtCard = row["NumAtCard"].ToString(),
+                NumAtCard = row["ClaveUnica"].ToString(),
                 DocumentLines = new List<SapOrderLine>()
             };
 
@@ -69,6 +76,7 @@ namespace Lederconsole.Modelos
                 CostingCode2 = row["OcrCode2"].ToString(),
                 U_EXX_ESTA = row["OcrCode"].ToString(),
                 U_EXX_TURNO = row["idturno"].ToString()
+              
 
             });
 

@@ -72,6 +72,7 @@ namespace Winfacturas
             this.statusStrip1 = new System.Windows.Forms.StatusStrip();
             this.progressBarFacturas = new System.Windows.Forms.ToolStripProgressBar();
             this.lblProgresoFacturas = new System.Windows.Forms.ToolStripStatusLabel();
+            this.toolStripStatusLabel1 = new System.Windows.Forms.ToolStripStatusLabel();
             this.groupBox1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dataGridView1)).BeginInit();
             this.groupBox2.SuspendLayout();
@@ -91,9 +92,9 @@ namespace Winfacturas
             this.groupBox1.AutoSize = true;
             this.groupBox1.Controls.Add(this.dataGridView1);
             this.groupBox1.Location = new System.Drawing.Point(19, 117);
-            this.groupBox1.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.groupBox1.Margin = new System.Windows.Forms.Padding(4);
             this.groupBox1.Name = "groupBox1";
-            this.groupBox1.Padding = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.groupBox1.Padding = new System.Windows.Forms.Padding(4);
             this.groupBox1.Size = new System.Drawing.Size(1295, 354);
             this.groupBox1.TabIndex = 0;
             this.groupBox1.TabStop = false;
@@ -105,7 +106,7 @@ namespace Winfacturas
             this.dataGridView1.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             this.dataGridView1.Dock = System.Windows.Forms.DockStyle.Fill;
             this.dataGridView1.Location = new System.Drawing.Point(4, 19);
-            this.dataGridView1.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.dataGridView1.Margin = new System.Windows.Forms.Padding(4);
             this.dataGridView1.Name = "dataGridView1";
             this.dataGridView1.ReadOnly = true;
             this.dataGridView1.RowHeadersWidth = 51;
@@ -132,9 +133,9 @@ namespace Winfacturas
             this.groupBox2.Controls.Add(this.dtpFin);
             this.groupBox2.Controls.Add(this.dtpInicio);
             this.groupBox2.Location = new System.Drawing.Point(19, 4);
-            this.groupBox2.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.groupBox2.Margin = new System.Windows.Forms.Padding(4);
             this.groupBox2.Name = "groupBox2";
-            this.groupBox2.Padding = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.groupBox2.Padding = new System.Windows.Forms.Padding(4);
             this.groupBox2.Size = new System.Drawing.Size(1296, 105);
             this.groupBox2.TabIndex = 1;
             this.groupBox2.TabStop = false;
@@ -219,9 +220,9 @@ namespace Winfacturas
             // 
             this.chckgrid.AutoSize = true;
             this.chckgrid.Location = new System.Drawing.Point(687, 70);
-            this.chckgrid.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.chckgrid.Margin = new System.Windows.Forms.Padding(4);
             this.chckgrid.Name = "chckgrid";
-            this.chckgrid.Size = new System.Drawing.Size(141, 20);
+            this.chckgrid.Size = new System.Drawing.Size(144, 20);
             this.chckgrid.TabIndex = 7;
             this.chckgrid.Text = "Seleccionar Todos";
             this.chckgrid.UseVisualStyleBackColor = true;
@@ -230,7 +231,7 @@ namespace Winfacturas
             // btnprocesar
             // 
             this.btnprocesar.Location = new System.Drawing.Point(1000, 57);
-            this.btnprocesar.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.btnprocesar.Margin = new System.Windows.Forms.Padding(4);
             this.btnprocesar.Name = "btnprocesar";
             this.btnprocesar.Size = new System.Drawing.Size(105, 30);
             this.btnprocesar.TabIndex = 5;
@@ -241,7 +242,7 @@ namespace Winfacturas
             // btnBuscar
             // 
             this.btnBuscar.Location = new System.Drawing.Point(883, 57);
-            this.btnBuscar.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.btnBuscar.Margin = new System.Windows.Forms.Padding(4);
             this.btnBuscar.Name = "btnBuscar";
             this.btnBuscar.Size = new System.Drawing.Size(100, 28);
             this.btnBuscar.TabIndex = 4;
@@ -272,7 +273,7 @@ namespace Winfacturas
             // dtpFin
             // 
             this.dtpFin.Location = new System.Drawing.Point(505, 14);
-            this.dtpFin.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.dtpFin.Margin = new System.Windows.Forms.Padding(4);
             this.dtpFin.Name = "dtpFin";
             this.dtpFin.Size = new System.Drawing.Size(265, 22);
             this.dtpFin.TabIndex = 1;
@@ -281,7 +282,7 @@ namespace Winfacturas
             // dtpInicio
             // 
             this.dtpInicio.Location = new System.Drawing.Point(127, 11);
-            this.dtpInicio.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.dtpInicio.Margin = new System.Windows.Forms.Padding(4);
             this.dtpInicio.Name = "dtpInicio";
             this.dtpInicio.Size = new System.Drawing.Size(264, 22);
             this.dtpInicio.TabIndex = 0;
@@ -304,9 +305,9 @@ namespace Winfacturas
             this.groupBox3.Controls.Add(this.btnSiguiente);
             this.groupBox3.Controls.Add(this.btnAnterior);
             this.groupBox3.Location = new System.Drawing.Point(13, 482);
-            this.groupBox3.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.groupBox3.Margin = new System.Windows.Forms.Padding(4);
             this.groupBox3.Name = "groupBox3";
-            this.groupBox3.Padding = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.groupBox3.Padding = new System.Windows.Forms.Padding(4);
             this.groupBox3.Size = new System.Drawing.Size(593, 140);
             this.groupBox3.TabIndex = 2;
             this.groupBox3.TabStop = false;
@@ -319,7 +320,7 @@ namespace Winfacturas
             this.lblordenes.Location = new System.Drawing.Point(492, 118);
             this.lblordenes.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.lblordenes.Name = "lblordenes";
-            this.lblordenes.Size = new System.Drawing.Size(15, 15);
+            this.lblordenes.Size = new System.Drawing.Size(17, 18);
             this.lblordenes.TabIndex = 13;
             this.lblordenes.Text = "0";
             this.lblordenes.Click += new System.EventHandler(this.label9_Click);
@@ -331,7 +332,7 @@ namespace Winfacturas
             this.Orden.Location = new System.Drawing.Point(349, 118);
             this.Orden.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.Orden.Name = "Orden";
-            this.Orden.Size = new System.Drawing.Size(61, 15);
+            this.Orden.Size = new System.Drawing.Size(72, 18);
             this.Orden.TabIndex = 12;
             this.Orden.Text = "Ordenes";
             this.Orden.Click += new System.EventHandler(this.label10_Click);
@@ -343,7 +344,7 @@ namespace Winfacturas
             this.lblfacnc.Location = new System.Drawing.Point(492, 92);
             this.lblfacnc.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.lblfacnc.Name = "lblfacnc";
-            this.lblfacnc.Size = new System.Drawing.Size(15, 15);
+            this.lblfacnc.Size = new System.Drawing.Size(17, 18);
             this.lblfacnc.TabIndex = 11;
             this.lblfacnc.Text = "0";
             // 
@@ -354,7 +355,7 @@ namespace Winfacturas
             this.label8.Location = new System.Drawing.Point(349, 92);
             this.label8.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.label8.Name = "label8";
-            this.label8.Size = new System.Drawing.Size(114, 15);
+            this.label8.Size = new System.Drawing.Size(136, 18);
             this.label8.TabIndex = 10;
             this.label8.Text = "Notas de Credito";
             // 
@@ -365,7 +366,7 @@ namespace Winfacturas
             this.lblfacICG.Location = new System.Drawing.Point(492, 66);
             this.lblfacICG.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.lblfacICG.Name = "lblfacICG";
-            this.lblfacICG.Size = new System.Drawing.Size(15, 15);
+            this.lblfacICG.Size = new System.Drawing.Size(17, 18);
             this.lblfacICG.TabIndex = 9;
             this.lblfacICG.Text = "0";
             // 
@@ -376,7 +377,7 @@ namespace Winfacturas
             this.lblfaczencillo.Location = new System.Drawing.Point(492, 39);
             this.lblfaczencillo.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.lblfaczencillo.Name = "lblfaczencillo";
-            this.lblfaczencillo.Size = new System.Drawing.Size(15, 15);
+            this.lblfaczencillo.Size = new System.Drawing.Size(17, 18);
             this.lblfaczencillo.TabIndex = 8;
             this.lblfaczencillo.Text = "0";
             // 
@@ -387,7 +388,7 @@ namespace Winfacturas
             this.lblFactura.Location = new System.Drawing.Point(492, 15);
             this.lblFactura.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.lblFactura.Name = "lblFactura";
-            this.lblFactura.Size = new System.Drawing.Size(15, 15);
+            this.lblFactura.Size = new System.Drawing.Size(17, 18);
             this.lblFactura.TabIndex = 7;
             this.lblFactura.Text = "0";
             // 
@@ -398,7 +399,7 @@ namespace Winfacturas
             this.label7.Location = new System.Drawing.Point(348, 68);
             this.label7.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.label7.Name = "label7";
-            this.label7.Size = new System.Drawing.Size(82, 15);
+            this.label7.Size = new System.Drawing.Size(99, 18);
             this.label7.TabIndex = 6;
             this.label7.Text = "Factura ICG";
             // 
@@ -409,7 +410,7 @@ namespace Winfacturas
             this.label6.Location = new System.Drawing.Point(347, 42);
             this.label6.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.label6.Name = "label6";
-            this.label6.Size = new System.Drawing.Size(110, 15);
+            this.label6.Size = new System.Drawing.Size(129, 18);
             this.label6.TabIndex = 5;
             this.label6.Text = "Factura Zencillo";
             // 
@@ -420,7 +421,7 @@ namespace Winfacturas
             this.label5.Location = new System.Drawing.Point(347, 15);
             this.label5.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.label5.Name = "label5";
-            this.label5.Size = new System.Drawing.Size(98, 15);
+            this.label5.Size = new System.Drawing.Size(117, 18);
             this.label5.TabIndex = 4;
             this.label5.Text = "Total Facturas";
             // 
@@ -431,7 +432,7 @@ namespace Winfacturas
             this.lblPagina.Location = new System.Drawing.Point(28, 69);
             this.lblPagina.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
             this.lblPagina.Name = "lblPagina";
-            this.lblPagina.Size = new System.Drawing.Size(15, 15);
+            this.lblPagina.Size = new System.Drawing.Size(18, 18);
             this.lblPagina.TabIndex = 3;
             this.lblPagina.Text = "..";
             // 
@@ -439,7 +440,7 @@ namespace Winfacturas
             // 
             this.btnSiguiente.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnSiguiente.Location = new System.Drawing.Point(141, 38);
-            this.btnSiguiente.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.btnSiguiente.Margin = new System.Windows.Forms.Padding(4);
             this.btnSiguiente.Name = "btnSiguiente";
             this.btnSiguiente.Size = new System.Drawing.Size(155, 26);
             this.btnSiguiente.TabIndex = 1;
@@ -451,7 +452,7 @@ namespace Winfacturas
             // 
             this.btnAnterior.Font = new System.Drawing.Font("Microsoft Sans Serif", 9.75F, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             this.btnAnterior.Location = new System.Drawing.Point(11, 37);
-            this.btnAnterior.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.btnAnterior.Margin = new System.Windows.Forms.Padding(4);
             this.btnAnterior.Name = "btnAnterior";
             this.btnAnterior.Size = new System.Drawing.Size(123, 26);
             this.btnAnterior.TabIndex = 0;
@@ -480,13 +481,13 @@ namespace Winfacturas
             this.dgvformapago.AllowUserToDeleteRows = false;
             this.dgvformapago.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             this.dgvformapago.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.dgvformapago.Location = new System.Drawing.Point(3, 13);
+            this.dgvformapago.Location = new System.Drawing.Point(3, 16);
             this.dgvformapago.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.dgvformapago.Name = "dgvformapago";
             this.dgvformapago.ReadOnly = true;
             this.dgvformapago.RowHeadersWidth = 51;
             this.dgvformapago.RowTemplate.Height = 24;
-            this.dgvformapago.Size = new System.Drawing.Size(289, 128);
+            this.dgvformapago.Size = new System.Drawing.Size(289, 125);
             this.dgvformapago.TabIndex = 0;
             // 
             // groupBox5
@@ -509,13 +510,13 @@ namespace Winfacturas
             this.dgvpista.AllowUserToDeleteRows = false;
             this.dgvpista.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             this.dgvpista.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.dgvpista.Location = new System.Drawing.Point(3, 13);
+            this.dgvpista.Location = new System.Drawing.Point(3, 16);
             this.dgvpista.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.dgvpista.Name = "dgvpista";
             this.dgvpista.ReadOnly = true;
             this.dgvpista.RowHeadersWidth = 51;
             this.dgvpista.RowTemplate.Height = 24;
-            this.dgvpista.Size = new System.Drawing.Size(385, 128);
+            this.dgvpista.Size = new System.Drawing.Size(385, 125);
             this.dgvpista.TabIndex = 1;
             // 
             // statusStrip1
@@ -523,11 +524,12 @@ namespace Winfacturas
             this.statusStrip1.ImageScalingSize = new System.Drawing.Size(20, 20);
             this.statusStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.progressBarFacturas,
-            this.lblProgresoFacturas});
-            this.statusStrip1.Location = new System.Drawing.Point(0, 625);
+            this.lblProgresoFacturas,
+            this.toolStripStatusLabel1});
+            this.statusStrip1.Location = new System.Drawing.Point(0, 623);
             this.statusStrip1.Name = "statusStrip1";
             this.statusStrip1.Padding = new System.Windows.Forms.Padding(1, 0, 13, 0);
-            this.statusStrip1.Size = new System.Drawing.Size(1331, 26);
+            this.statusStrip1.Size = new System.Drawing.Size(1331, 28);
             this.statusStrip1.TabIndex = 5;
             this.statusStrip1.Text = "statusStrip1";
             // 
@@ -539,7 +541,13 @@ namespace Winfacturas
             // lblProgresoFacturas
             // 
             this.lblProgresoFacturas.Name = "lblProgresoFacturas";
-            this.lblProgresoFacturas.Size = new System.Drawing.Size(0, 21);
+            this.lblProgresoFacturas.Size = new System.Drawing.Size(0, 22);
+            // 
+            // toolStripStatusLabel1
+            // 
+            this.toolStripStatusLabel1.Name = "toolStripStatusLabel1";
+            this.toolStripStatusLabel1.Size = new System.Drawing.Size(151, 22);
+            this.toolStripStatusLabel1.Text = "toolStripStatusLabel1";
             // 
             // Frm_Facturas
             // 
@@ -552,7 +560,7 @@ namespace Winfacturas
             this.Controls.Add(this.groupBox3);
             this.Controls.Add(this.groupBox2);
             this.Controls.Add(this.groupBox1);
-            this.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
+            this.Margin = new System.Windows.Forms.Padding(4);
             this.Name = "Frm_Facturas";
             this.Text = "FormularioFacturas";
             this.Load += new System.EventHandler(this.Frm_Facturas_Load);
@@ -614,6 +622,7 @@ namespace Winfacturas
         private System.Windows.Forms.Label label10;
         private System.Windows.Forms.TextBox txtpaginas;
         private System.Windows.Forms.ToolStripStatusLabel lblProgresoFacturas;
+        private System.Windows.Forms.ToolStripStatusLabel toolStripStatusLabel1;
     }
 }
 

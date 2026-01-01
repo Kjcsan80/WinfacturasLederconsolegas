@@ -1635,7 +1635,7 @@ namespace Winfacturas
             {
                 case "0":
                     await ProcesarFacturasAsync(servidor, user, password, bases, empresa);
-                    Application.Exit();
+                 //   Application.Exit();
                     break;
 
                 case "1":
@@ -1645,7 +1645,7 @@ namespace Winfacturas
 
                 case "2":
                     await ProcesarOrdenesAsync(servidor, user, password, bases, empresa);
-                    Application.Exit();
+                 //   Application.Exit();
                     break;
                 case "3":
                     await ProcesarPagosAsync_ParaleloControlado(servidor, user, password, bases);
@@ -3131,9 +3131,26 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
                     bases = bases
                 };
 
+                var progress = new Progress<ProgresoProceso>(p =>
+                {
+                    // Evita errores por valores fuera de rango
+                    if (p.Porcentaje < progressBarFacturas.Minimum)
+                        p.Porcentaje = progressBarFacturas.Minimum;
+
+                    if (p.Porcentaje > progressBarFacturas.Maximum)
+                        p.Porcentaje = progressBarFacturas.Maximum;
+
+                    progressBarFacturas.Value = p.Porcentaje;
+
+                    toolStripStatusLabel1.Text = p.Mensaje;
+                });
+
+
                 var service = new InvoiceServices(login);
-                await service.GrabarOrdendeVentaAsync(jObjectSap);
+                await service.GrabarOrdenVentaAsync(jObjectSap, progress);
                 await Task.Delay(100); // pequeña pausa para visualizar el avance (opcional)
+
+
             }
         }
 

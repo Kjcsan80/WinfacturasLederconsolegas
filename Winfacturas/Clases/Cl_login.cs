@@ -882,7 +882,8 @@ namespace Winfacturas
 
                 using (var streamWriter = new StreamWriter(await request.GetRequestStreamAsync()))
                 {
-                    await streamWriter.WriteAsync(cabecera.ToString());
+                    await streamWriter.WriteAsync(cabecera.ToString()); 
+
                 }
 
                 using (HttpWebResponse response = (HttpWebResponse)await request.GetResponseAsync())
@@ -913,8 +914,7 @@ namespace Winfacturas
             }
             catch (Exception ex)
             {
-             //   GuardarOrderCSV(cabecera);
-                Console.WriteLine($"❌ Error al grabar la orden: {ex.Message}");
+                await GmailHelper.SendBatchResponseViaGmailAsync(ex.Message);
                 return "0";
             }
         }

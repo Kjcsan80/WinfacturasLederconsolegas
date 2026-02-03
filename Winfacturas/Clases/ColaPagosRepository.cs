@@ -54,45 +54,41 @@ namespace Winfacturas.Clases
         {
             var lista = new List<FacturaPendientePago>();
 
-            const string sql = @"
-SELECT TOP (@Max)
-    Id, NumAtCard, DocEntrySap, CardCode,
-    DocTotal, DocDate, PaymentType, Empresa
-FROM invoice_payment_queue
-WHERE Estado <> 1 AND Empresa = @Empresa and  PaymentType <>'Prepago'
-ORDER BY Id;";
-
-            SqlConnection conn = new SqlConnection(_connectionString);
-            SqlCommand cmd = new SqlCommand(sql, conn);
-
-            cmd.Parameters.AddWithValue("@Empresa", empresa);
-            cmd.Parameters.AddWithValue("@Max", max);
-
-            await conn.OpenAsync();
-            SqlDataReader rd = await cmd.ExecuteReaderAsync();
-
-            while (await rd.ReadAsync())
+            using (var conn = new SqlConnection(_connectionString))
+            using (var cmd = new SqlCommand("dbo.sp_ObtenerPendientesPago_invoice_payment_queue", conn))
             {
-                lista.Add(new FacturaPendientePago
-                {
-                    Id = rd.GetInt32(0),
-                    NumAtCard = rd.GetString(1),
-                    DocEntrySap = rd.GetInt32(2),
-                    CardCode = rd.GetString(3),
-                    DocTotal = rd.GetDecimal(4),
-                    DocDate = rd.GetDateTime(5),
-                    PaymentType = rd.GetString(6),
-                    Empresa = rd.GetInt32(7),
-                    CCV = rd.GetString(3)
-                });
-            }
+                cmd.CommandType = CommandType.StoredProcedure;
 
-            rd.Close();
-            cmd.Dispose();
-            conn.Dispose();
+                cmd.Parameters.Add("@Empresa", SqlDbType.Int).Value = empresa;
+                cmd.Parameters.Add("@Max", SqlDbType.Int).Value = max;
+
+                await conn.OpenAsync();
+
+                using (var rd = await cmd.ExecuteReaderAsync())
+                {
+                    while (await rd.ReadAsync())
+                    {
+                        lista.Add(new FacturaPendientePago
+                        {
+                            Id = rd.GetInt32(rd.GetOrdinal("Id")),
+                            NumAtCard = rd.GetString(rd.GetOrdinal("NumAtCard")),
+                            DocEntrySap = rd.GetInt32(rd.GetOrdinal("DocEntrySap")),
+                            CardCode = rd.GetString(rd.GetOrdinal("CardCode")),
+                            DocTotal = rd.GetDecimal(rd.GetOrdinal("DocTotal")),
+                            DocDate = rd.GetDateTime(rd.GetOrdinal("DocDate")),
+                            PaymentType = rd.GetString(rd.GetOrdinal("PaymentType")),
+                            Empresa = rd.GetInt32(rd.GetOrdinal("Empresa")),
+                            CCV = rd.GetString(rd.GetOrdinal("CardCode"))
+                        });
+                    }
+                }
+            }
 
             return lista;
         }
+
+
+
 
         public async Task MarcarPagoProcesadoAsync(int id)
         {

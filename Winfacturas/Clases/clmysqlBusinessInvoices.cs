@@ -126,35 +126,7 @@ WHEN NOT MATCHED THEN
                 await cmd.ExecuteNonQueryAsync();
             }
 
-     /*       
-            try
-            {
-                using (var conn = new SqlConnection(connectionStringSql))
-                {
-                    await conn.OpenAsync();
 
-                    using (var cmd = new SqlCommand("sp_actualizar_estado_factura_batch", conn))
-                    {
-                        cmd.CommandType = CommandType.StoredProcedure;
-
-                        cmd.Parameters.Add(new SqlParameter("@p_idfactura", SqlDbType.VarChar, 50) { Value = idFactura });
-                        cmd.Parameters.Add(new SqlParameter("@p_estado", SqlDbType.Int) { Value = nuevoEstado });
-                        cmd.Parameters.Add(new SqlParameter("@p_empresa", SqlDbType.Int) { Value = empresa });
-                        cmd.Parameters.Add(new SqlParameter("@p_DocEntry", SqlDbType.VarChar, 50) { Value = docEntry });
-                        cmd.Parameters.Add(new SqlParameter("@p_serie", SqlDbType.VarChar, 50) { Value = ccv });
-                        await cmd.ExecuteNonQueryAsync();
-                    }
-                }
-            }
-            catch (SqlException sqlEx)
-            {
-                Console.WriteLine($"[SQL Error] {sqlEx.Number}: {sqlEx.Message}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error general al actualizar factura: {ex.Message}");
-            }
-     */
 
         }
 

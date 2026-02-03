@@ -52,7 +52,9 @@ namespace Lederconsole.Modelos
             {
                 Series = row["series"].ToString(),
                 CardCode = row["CardCode"].ToString(),
-                DocDate = docdate,
+                DocDate = Convert.ToDateTime(row["DocDate"]).ToString("yyyy-MM-dd"),
+
+                //docdate,
                 DocDueDate = docdate,
                 //Convert.ToDateTime(row["DocDueDate"]).ToString("yyyy-MM-dd"),
                 TaxDate = Convert.ToDateTime(row["DocDate"]).ToString("yyyy-MM-dd"),

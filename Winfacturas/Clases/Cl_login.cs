@@ -919,6 +919,48 @@ namespace Winfacturas
             }
         }
 
+        private async Task<bool> EsBOMVentaAsync(string itemCode, string sessionId)
+        {
+
+            string serviceLayerUrl = "https://192.168.11.254:50000/b1s/v1/";
+            string url = $"{serviceLayerUrl}/Items('{itemCode}')";
+            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
+            request.Method = "GET";
+            request.Accept = "application/json";
+            request.KeepAlive = true;
+            request.Headers.Add("Cookie", $"B1SESSION={sessionId}");
+            request.ServerCertificateValidationCallback += (sender, certificate, chain, sslPolicyErrors) => true;
+
+            try
+            {
+                using (var response = (HttpWebResponse)await request.GetResponseAsync())
+                using (var reader = new StreamReader(response.GetResponseStream()))
+                {
+                    string json = await reader.ReadToEndAsync();
+                    var obj = JObject.Parse(json);
+
+                    // ⚡ Ajusta según tu campo BOM en SAP
+                    return obj["ItemType"]?.ToString() == "iSalesBOM";
+                }
+            }
+            catch (WebException ex)
+            {
+                // Leer mensaje de error de SAP
+                if (ex.Response != null)
+                {
+                    using (var errorResponse = (HttpWebResponse)ex.Response)
+                    using (var reader = new StreamReader(errorResponse.GetResponseStream()))
+                    {
+                        string errorText = await reader.ReadToEndAsync();
+                        Console.WriteLine($"Error al consultar ítem: {errorText}");
+                    }
+                }
+                return false;
+            }
+        }
+
+
+
 
     }
 }

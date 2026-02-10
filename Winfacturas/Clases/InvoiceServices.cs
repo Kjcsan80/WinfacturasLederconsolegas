@@ -255,8 +255,29 @@ namespace Winfacturas.Clases
             // 🔹 Reportar errores de SAP
             foreach (var err in result.ErrorMessages)
             {
-                Console.WriteLine($"❌ SAP error {numAtCard}: {err}");
-                await GmailHelper.SendBatchResponseViaGmailAsync($"❌ SAP error {numAtCard}: {err} : {arrayFactura}");
+                if (err.Contains("(160) El Establecimiento, Punto de Emision y Secuencial, ya se encuentra ingresado"))
+                {
+                    Console.WriteLine($"❌ SAP error {numAtCard}: {err}");
+
+                    string ruta = @"C:\Desarrollo\archivo.txt";
+                    string texto = numAtCard ;
+
+                    // Agrega el texto sin borrar lo anterior
+                    File.AppendAllText(ruta, texto + Environment.NewLine);
+
+                }
+                else {
+
+                    string ruta = @"C:\Desarrollo\archivoinventario.txt";
+                    string texto = numAtCard + "    " +  err + "    " + arrayFactura;
+
+                    // Agrega el texto sin borrar lo anterior
+                    File.AppendAllText(ruta, texto + Environment.NewLine);
+                    await GmailHelper.SendBatchResponseViaGmailAsync($"❌ SAP error {numAtCard}: {err} : {arrayFactura}");
+                }
+
+
+               
             }
         }
 
@@ -1048,18 +1069,26 @@ namespace Winfacturas.Clases
 
                 totalAsignado += monto;
 
-                switch (config.TipoPago.ToUpperInvariant())
+                if (!string.Equals(config.TipoPago, "TARJETA", StringComparison.OrdinalIgnoreCase))
                 {
-                    case "EFECTIVO":
-                    case "CHEQUE":
-                        cabecerapago.CashAccount = config.CuentaContable;
-                        cabecerapago.CashSum += monto;
-                        break;
+                        switch (config.TipoPago.ToUpperInvariant())
+                        {
+                            case "EFECTIVO":
+                            case "CHEQUE":
+                                cabecerapago.CashAccount = config.CuentaContable;
+                                cabecerapago.CashSum += monto;
+                                break;
 
-                    case "RAPPI":
-                        cabecerapago.CashAccount = "_SYS00000009140";
-                        cabecerapago.CashSum += monto;
-                        break;
+                            case "RAPPI":
+                                cabecerapago.CashAccount = "_SYS00000009140";
+                                cabecerapago.CashSum += monto;
+                                break;
+                            default:
+                                cabecerapago.CashAccount = config.CuentaContable;
+                                cabecerapago.CashSum += monto;
+                                break;
+
+                        }
                 }
 
                 if (config.TipoPago.ToUpperInvariant().Contains("TARJETA"))

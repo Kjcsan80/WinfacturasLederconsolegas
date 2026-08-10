@@ -7,7 +7,6 @@ using MySqlX.XDevAPI;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using RestSharp;
-using Spire.Xls.Core;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -36,6 +35,7 @@ using static System.Windows.Forms.VisualStyles.VisualStyleElement.ListView;
 using static Winfacturas.Clases.InvoiceServices;
 using TextBox = System.Windows.Forms.TextBox;
 using Microsoft.VisualStudio.Services.Users;
+using System.Windows.Media.Media3D;
 
 
 namespace Winfacturas
@@ -91,6 +91,8 @@ namespace Winfacturas
                 new DocumentosOption { Codigo = "0", Nombre = "Factura" },
                 new DocumentosOption   { Codigo = "2", Nombre = "Ordenes" },
                  new DocumentosOption   { Codigo = "3", Nombre = "Pagos" },
+                   new DocumentosOption   { Codigo = "4", Nombre = "EliminarPagos" },
+                      new DocumentosOption   { Codigo = "5", Nombre = "CancelarFacturas" },
             };
 
 
@@ -1594,12 +1596,55 @@ namespace Winfacturas
                 await ProcesarDocumentosAsync();
                
 
+
+
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"❌ Error general: {ex.Message}");
             }
         }
+
+        //public async Task<int> CrearNotaCredito(int docEntryFactura)
+        //{
+        //    var factura = await ObtenerFactura(docEntryFactura);
+
+        //    var lineas = new List<object>();
+
+        //    foreach (var linea in factura.DocumentLines)
+        //    {
+        //        lineas.Add(new
+        //        {
+        //            BaseType = 13,
+        //            BaseEntry = docEntryFactura,
+        //            BaseLine = linea.LineNum,
+        //            Quantity = linea.Quantity
+        //        });
+        //    }
+
+        //    var credit = new
+        //    {
+        //        CardCode = factura.CardCode,
+        //        DocDate = DateTime.Now.ToString("yyyy-MM-dd"),
+        //        Comments = "NC generada por integración",
+        //        DocumentLines = lineas
+        //    };
+
+        //    var content = new StringContent(
+        //        JsonConvert.SerializeObject(credit),
+        //        Encoding.UTF8,
+        //        "application/json"
+        //    );
+
+        //    var response = await client.PostAsync("/b1s/v1/CreditNotes", content);
+
+        //    var result = await response.Content.ReadAsStringAsync();
+
+        //    dynamic obj = JsonConvert.DeserializeObject(result);
+
+        //    return obj.DocEntry;
+        //}
+
         private async Task ProcesarDocumentosAsync()
         {
             string user = ConfigurationManager.AppSettings["User"];
@@ -1632,8 +1677,11 @@ namespace Winfacturas
                 case "3":
                     await ProcesarPagosAsync_ParaleloControlado(servidor, user, password, bases);
                     break;
+                case "4":
+                    await EliminarPagosAsync_ParaleloControlado(servidor, user, password, bases);
+                    break;
                 default:
-            //        await ProcesarOrdenesAsync(servidor, user, password, bases, empresa);
+                    await ProcesarNotasCreditoparalelo(servidor, user, password, bases, empresa);
                     break;
             }
 
@@ -1959,7 +2007,7 @@ namespace Winfacturas
 
                         JObject factura = new JObject
                         {
-                            ["DocDate"] = DateTime.Now.ToString("yyyyMMdd"),
+                            ["DocDate"] = fechaDoc,
                             ["DocDueDate"] = DateTime.Now.AddDays(1).ToString("yyyyMMdd"),
                             ["TaxDate"] = fechaDoc,
                             ["CardCode"] = cardCode,
@@ -2328,11 +2376,12 @@ namespace Winfacturas
                                 string warehousePadre = reader["WarehouseCode"].ToString();
                                 string sucursal = reader["OcrCode"].ToString();
                                 string departamento = reader["OcrCode2"].ToString();
+                                decimal preciofactura = Convert.ToDecimal(reader["UnitPrice"]);
                                 var hijosBOM = await ObtenerHijosBOMAsync(
                                     itemCode,
                                     cantidadFactura,
                                     warehousePadre,
-                                    sessionId,sucursal,departamento
+                                    sessionId,sucursal,departamento,preciofactura
                                 );
 
                                 if (hijosBOM.Count > 0)
@@ -2406,7 +2455,9 @@ namespace Winfacturas
     string warehousePadre,
     string sessionId,
     string sucursal,
-    string departamento)
+    string departamento,
+    decimal preciohijo
+            )
         {
             var lista = new List<JObject>();
 
@@ -2436,7 +2487,7 @@ namespace Winfacturas
                     {
                         decimal cantidadHijo =
                             Convert.ToDecimal(linea["Quantity"]) * cantidadPadre;
-
+                        decimal preciounitario = Convert.ToDecimal(linea["Price"]) ;
                         lista.Add(new JObject
                         {
                             ["ItemCode"] = linea["ItemCode"]?.ToString(),
@@ -2444,6 +2495,7 @@ namespace Winfacturas
                             ["WarehouseCode"] = warehousePadre, // 👈 mismo almacén del padre
                             ["CostingCode"] = sucursal,
                             ["CostingCode2"] =departamento,
+                            ["Price"] = preciounitario,
                         });
                     }
                 }
@@ -3604,6 +3656,42 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
 
 
 
+
+
+       
+
+
+        public async Task LogoutSAPAsync(Login_ cl, string sessionId)
+        {
+            try
+            {
+                string logoutUrl = cl.url + "/b1s/v1/Logout";
+
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(logoutUrl);
+                request.Method = "POST";
+                request.ContentType = "application/json";
+                request.Accept = "application/json";
+                request.Headers.Add("Cookie", $"B1SESSION={sessionId}");
+                request.ServerCertificateValidationCallback +=
+                    (sender, certificate, chain, sslPolicyErrors) => true;
+
+                using (var streamWriter = new StreamWriter(request.GetRequestStream()))
+                {
+                    streamWriter.Write("{}");
+                }
+
+                using (HttpWebResponse response = (HttpWebResponse)await request.GetResponseAsync())
+                {
+                    Console.WriteLine("🔒 Sesión SAP cerrada correctamente.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("⚠ Error cerrando sesión SAP: " + ex.Message);
+            }
+        }
+
+
         private async Task<JArray> ObtenerDetalleFacturaSqlAsync(int idFactura, object serie)
         {
             JArray detalles = new JArray();
@@ -3695,14 +3783,14 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
 
                 JObject cabecera = new JObject
                 {
-                    ["DocDate"] = DateTime.Now,
-                    ["DocDueDate"] = DateTime.Now.AddDays(7).ToString("yyyyMMdd"),
+                    ["DocDate"] = docdate,//DateTime.Now,
+                    ["DocDueDate"] = docdate,//DateTime.Now.AddDays(7).ToString("yyyyMMdd"),
                     ["DocTaxDate"] = docdate,
                     ["CardCode"] = cardCode,
                     ["DocTotal"] = docTotal,
                     ["Comments"] = "Nc Zencillo" + row.Cells["numerofactura"].Value?.ToString(),
                     ["JournalMemo"] = "Nc Zencillo" + row.Cells["numerofactura"].Value?.ToString(),
-                    ["Series"] = 10,
+                    ["Series"] = row.Cells["Series"].Value?.ToString(),
                     ["U_EXX_SISTEMA"] = empresa,
                     ["NumAtCard"]= numfactura,
                     ["TaxDate"] = docdate,
@@ -3717,7 +3805,7 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
                     ["U_EXX_FE_TIPAMB"]="2",
                     ["U_TIP_DOC_APLIC"]="18",
                     ["U_DOC_DECLARABLE"]= ConfigurationManager.AppSettings["declarable"],
-                    ["U_NUM_AUTOR"]=row.Cells["numeroautorizacion"].Value?.ToString(),
+                    ["U_NUM_AUTOR"] = string.Concat(row.Cells["numeroautorizacion"].Value?.ToString().Where(c => !char.IsWhiteSpace(c))),
                     ["U_SER_EST"]=row.Cells["numerofactura"].Value?.ToString()?.Substring(0, 3),
                     ["U_SER_PE"]=row.Cells["numerofactura"].Value?.ToString()?.Substring(3, 3),
                     ["U_EXX_SISTEMA"]="Zencillo",
@@ -3741,6 +3829,218 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
                 await service.ProcesarNotaCreditoAsync(cabecera, "0", idNotaCredito);
                 service.CerrarSession();
             }
+        }
+
+        //private async Task ProcesarNotasCreditoparalelo(string servidor, string user, string password, string bases, string empresa)
+        //{
+        //    var login = new Login_
+        //    {
+        //        url = "https://192.168.11.254:50000",
+        //        user = usersap_,
+        //        password = passwordsap_,
+        //        bases = companydb_
+        //    };
+
+        //    var service = new InvoiceServices(login);
+        //    string sessionId = service.ObtenerSession();
+
+        //    if (string.IsNullOrEmpty(sessionId))
+        //        throw new Exception("❌ No se pudo iniciar sesión en SAP");
+
+        //    foreach (DataGridViewRow row in dataGridView1.Rows)
+        //    {
+        //        bool seleccionado = row.Cells["Seleccionar"].Value != null &&
+        //                            Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+        //        if (!seleccionado) continue;
+
+        //        string cardCode = GenerarCardCode(row.Cells["idcliente"].Value?.ToString());
+        //        decimal docTotal = Convert.ToDecimal(row.Cells["valortotalfactura"].Value ?? 0);
+        //        int idNotaCredito = Convert.ToInt32(row.Cells["idfactura"].Value ?? 0);
+        //        string numfactura = row.Cells["numerofactura"].Value?.ToString();
+
+
+        //        decimal totalivas = Convert.ToDecimal(row.Cells["totalivas"].Value ?? 0);
+        //        string folionumber = row.Cells["numeroautorizacion"].Value?.ToString();
+        //        int idnotacredito = Convert.ToInt32(row.Cells["idfactura"].Value ?? 0);
+
+        //        string docdate = "";
+        //        if (DateTime.TryParse(row.Cells["fecha"].Value?.ToString(), out DateTime parsedDate1))
+        //        { docdate = parsedDate1.ToString("yyyyMMdd"); }
+
+        //        string docdatefac = "";
+        //        if (DateTime.TryParse(row.Cells["facefectadafecha"].Value?.ToString(), out DateTime parsedDate2))
+        //        { docdatefac = parsedDate2.ToString("yyyyMMdd"); }
+
+        //        JObject cabecera = new JObject
+        //        {
+        //            ["DocDate"] = DateTime.Now,
+        //            ["DocDueDate"] = DateTime.Now.AddDays(7).ToString("yyyyMMdd"),
+        //            ["DocTaxDate"] = docdate,
+        //            ["CardCode"] = cardCode,
+        //            ["DocTotal"] = docTotal,
+        //            ["Comments"] = "Nc CORRECCIONES" + row.Cells["numerofactura"].Value?.ToString(),
+        //            ["JournalMemo"] = "Nc CORRECCIONES" + row.Cells["numerofactura"].Value?.ToString(),
+        //            ["Series"] = 10,
+        //            ["U_EXX_SISTEMA"] = empresa,
+        //            ["NumAtCard"] = numfactura,
+        //            ["TaxDate"] = docdate,
+        //            ["FederalTaxID"] = row.Cells["idcliente"].Value?.ToString(),
+        //            ["DiscountPercent"] = 0,
+        //            ["VatSum"] = totalivas,
+        //            ["DocTotalSys"] = docTotal,
+        //            ["DocCurrency"] = "USD",
+        //            ["FolioPrefixString"] = "NC",
+        //            ["FolioNumber"] = row.Cells["folio"].Value?.ToString(),
+        //            ["U_EXX_FE_TIPCOM"] = "04",
+        //            ["U_EXX_FE_TIPAMB"] = "2",
+        //            ["U_TIP_DOC_APLIC"] = "18",
+        //            ["U_DOC_DECLARABLE"] = ConfigurationManager.AppSettings["declarable"],
+        //            ["U_NUM_AUTOR"] = string.Concat(row.Cells["numeroautorizacion"].Value?.ToString().Where(c => !char.IsWhiteSpace(c))),
+
+        //            ["U_SER_EST"] = row.Cells["numerofactura"].Value?.ToString()?.Substring(0, 3),
+        //            ["U_SER_PE"] = row.Cells["numerofactura"].Value?.ToString()?.Substring(3, 3),
+        //            ["U_EXX_SISTEMA"] = "Zencillo",
+        //            ["U_tipo_comprob"] = "04",
+        //            ["U_SER_EST_FR"] = row.Cells["facefectadanumerofactura"].Value?.ToString()?.Substring(0, 3),
+        //            ["U_SER_PEFR"] = row.Cells["facefectadanumerofactura"].Value?.ToString()?.Substring(3, 3),
+        //            ["U_NUM_FAC_REL"] = row.Cells["facefectadafolio"].Value?.ToString(),
+        //            ["U_NUM_AUT_FR"] = row.Cells["facefectadanumeroautorizacion"].Value?.ToString(),
+        //            ["U_fecha_emi_doc_rel"] = docdatefac,
+        //            ["DocumentLines"] = new JArray()
+
+        //        };
+
+
+
+        //        // 🔹 Leer detalle desde SQL Server
+        //        var detalle = await ObtenerDetalleNotaCreditoSql2Async(idNotaCredito, numfactura, service.ObtenerSession());
+        //        cabecera["DocumentLines"] = detalle;
+
+
+        //        //await service.ProcesarNotaCreditoAsync(cabecera, "0", idNotaCredito);
+        //        //service.CerrarSession();
+        //    }
+        //}
+
+
+        public async Task<DataTable> EjecutarSPAsync(string nombreSP, object parametros = null)
+        {
+            DataTable dt = new DataTable();
+
+            using (SqlConnection conn = new SqlConnection(connectionStringSql))
+            {
+                using (SqlCommand cmd = new SqlCommand(nombreSP, conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+
+                    // Agregar parámetros si existen
+                    if (parametros != null)
+                    {
+                        foreach (var prop in parametros.GetType().GetProperties())
+                        {
+                            cmd.Parameters.AddWithValue("@" + prop.Name,
+                                prop.GetValue(parametros) ?? DBNull.Value);
+                        }
+                    }
+
+                    await conn.OpenAsync();
+
+                    using (SqlDataReader reader = await cmd.ExecuteReaderAsync())
+                    {
+                        dt.Load(reader);
+                    }
+                }
+            }
+
+            return dt;
+        }
+
+        public async Task ProcesarNotasCreditoparalelo(string servidor, string user, string password, string bases, string empresa)
+        {
+            // 🔹 Configuración de SAP
+            var login = new Login_
+            {
+                url = "https://192.168.11.254:50000",
+                user = usersap_,
+                password = passwordsap_,
+                bases = companydb_
+            };
+
+            var service = new InvoiceServices(login);
+
+            // 🔹 Obtener sesión
+            string sessionId = service.ObtenerSession();
+            if (string.IsNullOrEmpty(sessionId))
+                throw new Exception("❌ No se pudo iniciar sesión en SAP");
+
+            // 🔹 Obtener JSON de notas crédito pendientes desde el SP
+            DataTable dt = await EjecutarSPAsync("sp_ObtenerFacturasPendientesJSON_Limpio_00");
+
+            if (dt.Rows.Count == 0)
+            {
+                service.CerrarSession();
+                return;
+            }
+
+            // 🔹 Control de paralelismo seguro
+            int maxParalelo = 5; // puedes ajustar según tu servidor
+            var semaphore = new SemaphoreSlim(maxParalelo);
+
+            var tareas = dt.AsEnumerable().Select(async row =>
+            {
+                await semaphore.WaitAsync();
+
+                int id = Convert.ToInt32(row["idInterno"]);
+
+                try
+                {
+                    // 🔹 Convertir JSON string a JObject
+                    string json = row["JsonSAP"].ToString();
+                    JObject cabecera = JObject.Parse(json);
+
+                    // 🔹 Enviar a SAP
+                    await service.ProcesarNotaCreditoAsync(cabecera, sessionId, id);
+
+                    // 🔹 Marcar como procesado en la base
+                    await EjecutarSPAsync("sp_ActualizarEstadoFacturaSAP_00",
+                        new { DocEntry = id, Estado = 1 });
+                }
+                catch (Exception ex)
+                {
+                    // 🔹 Marcar error en la base
+                    await EjecutarSPAsync("sp_ActualizarEstadoFacturaSAP",
+                        new { DocEntry = id, Estado = 2, MensajeError = ex.Message });
+                }
+                finally
+                {
+                    semaphore.Release();
+                }
+
+            }).ToList();
+
+            await Task.WhenAll(tareas);
+
+            // 🔹 Cerrar sesión SAP
+            service.CerrarSession();
+        }
+
+
+        private async Task<DataTable> ObtenerNotasCreditoAsync()
+        {
+            DataTable dt = new DataTable();
+
+            using (SqlConnection cn = new SqlConnection(connectionStringSql))
+            using (SqlCommand cmd = new SqlCommand("sp_ObtenerNotasCreditoPendientes", cn))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+
+                await cn.OpenAsync();
+
+                SqlDataReader dr = await cmd.ExecuteReaderAsync();
+                dt.Load(dr);
+            }
+
+            return dt;
         }
 
         private async Task<JArray> ObtenerDetalleNotaCreditoSqlAsync(int idNotaCredito,string numerofactura)
@@ -3823,6 +4123,15 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
                             string warehouse = reader["WarehouseCode"].ToString();
                             string sucursal = reader["OcrCode"].ToString();
                             string departamento = reader["OcrCode2"].ToString();
+                            decimal preciohijo = reader["Price"] != DBNull.Value ? Convert.ToDecimal(reader["Price"]) : 0m;
+                            
+                            string taxCode = reader["TaxCode"]?.ToString();
+                            string placa = reader["U_EXX_Placa"]?.ToString();
+                            string estacion = "";
+                            string consecutivo = reader["idfactura"].ToString();
+                            string turno = "0";
+                            
+
 
                             var hijosBOM = await ObtenerHijosBOMAsync(
                                 itemCode,
@@ -3830,7 +4139,7 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
                                 warehouse,
                                 sessionId,
                                 sucursal,
-                                departamento
+                                departamento,preciohijo
                             );
 
                             if (hijosBOM.Count > 0)
@@ -3843,6 +4152,14 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
                                     ["Price"] = Convert.ToDecimal(reader["UnitPrice"]),
                                     ["WarehouseCode"] = warehouse,
                                     ["VatGroup"] = reader["TaxCode"].ToString(),
+                               //     ["AccountCode"] = ConfigurationManager.AppSettings["AccountCodeNC"],
+                                    ["CostingCode"] = sucursal,
+                                    ["CostingCode2"] = departamento,
+                                    ["U_EXX_Placa"] = placa,
+                                    ["U_EXX_STC"] = estacion,
+                                    ["U_EXX_CONS"] = consecutivo,
+                                    ["U_EXX_ESTA"] = sucursal,
+                                    ["U_EXX_TURNO"] = turno,
                                     ["TreeType"] = "iSalesTree"
                                 });
 
@@ -3864,8 +4181,17 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
                                     ["Quantity"] = cantidad,
                                     ["Price"] = Convert.ToDecimal(reader["UnitPrice"]),
                                     ["WarehouseCode"] = warehouse,
-                                    ["VatGroup"] = reader["TaxCode"].ToString()
-                                });
+                                //    ["AccountCode"] = ConfigurationManager.AppSettings["AccountCodeNC"],
+                                    ["VatGroup"] = reader["TaxCode"].ToString(),
+                                    ["CostingCode"] = sucursal,
+                                    ["CostingCode2"] = departamento,
+                                    ["U_EXX_Placa"] = placa,
+                                    ["U_EXX_STC"] = estacion,
+                                    ["U_EXX_CONS"] = consecutivo,
+                                    ["U_EXX_ESTA"] = sucursal,
+                                    ["U_EXX_TURNO"] = turno,
+
+                                }); ;
                             }
                         }
                     }
@@ -3876,69 +4202,125 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
         }
 
 
-
+        public static class MathExtensions
+        {
+            public static int Clamp(int value, int min, int max)
+            {
+                return (value < min) ? min : (value > max) ? max : value;
+            }
+        }
 
         // ============================================
         // 📦 ÓRDENES
         // ============================================
+
+
+
         private async Task ProcesarOrdenesAsync(string servidor, string user, string password, string bases, string empresa)
         {
-            foreach (DataGridViewRow row in dataGridView1.Rows)
+            // 1. Obtener solo las filas seleccionadas
+            var filasSeleccionadas = dataGridView1.Rows.Cast<DataGridViewRow>()
+                .Where(row => row.Cells["Seleccionar"].Value != null && Convert.ToBoolean(row.Cells["Seleccionar"].Value))
+                .ToList();
+
+            if (!filasSeleccionadas.Any()) return;
+
+            // 2. Agrupar por el identificador único del documento
+            var grupos = filasSeleccionadas.GroupBy(row => ((DataRowView)row.DataBoundItem).Row["ClaveUnica"].ToString());
+
+            var login = new Login_ { url = servidor, user = user, password = password, bases = bases };
+            var service = new InvoiceServices(login);
+            var session = service.ObtenerSession();
+            var generator = new SapJsonOrderGenerator(servidor, session);
+
+            // 3. Configurar el reporte de progreso (Corrección de Math.Clamp aquí)
+            var progress = new Progress<ProgresoProceso>(p =>
             {
-                bool seleccionado = row.Cells["Seleccionar"].Value != null &&
-                                    Convert.ToBoolean(row.Cells["Seleccionar"].Value);
-                if (!seleccionado) continue;
+                int valor = p.Porcentaje;
+                if (valor < progressBarFacturas.Minimum) valor = progressBarFacturas.Minimum;
+                if (valor > progressBarFacturas.Maximum) valor = progressBarFacturas.Maximum;
 
-                var login = new Login_
-                {
-                    url = servidor,
-                    user = user,
-                    password = password,
-                    bases = bases
-                };
+                progressBarFacturas.Value = valor;
+                toolStripStatusLabel1.Text = p.Mensaje;
+            });
 
+            // 4. Procesar cada grupo como un único documento
+            foreach (var grupo in grupos)
+            {
+                List<DataRow> itemsDelDocumento = grupo.Select(r => ((DataRowView)r.DataBoundItem).Row).ToList();
 
-              
+                // Generar el JSON consolidado
+                string jsonSap = await generator.GenerarJsonAsync(itemsDelDocumento);
+                JObject jObjectSap = JObject.Parse(jsonSap);
 
-
-                    var service = new InvoiceServices(login);
-                    var session = service.ObtenerSession();
-
-                    var generator = new SapJsonOrderGenerator(servidor, session);
-
-                    // 🔥 AQUÍ ESTÁ LA CORRECCIÓN
-                    string jsonSap = await generator.GenerarJsonAsync(
-                        ((DataRowView)row.DataBoundItem).Row
-                    );
-
-                    JObject jObjectSap = JObject.Parse(jsonSap);
-
-
-
-
-
-                var progress = new Progress<ProgresoProceso>(p =>
-                {
-                    // Evita errores por valores fuera de rango
-                    if (p.Porcentaje < progressBarFacturas.Minimum)
-                        p.Porcentaje = progressBarFacturas.Minimum;
-
-                    if (p.Porcentaje > progressBarFacturas.Maximum)
-                        p.Porcentaje = progressBarFacturas.Maximum;
-
-                    progressBarFacturas.Value = p.Porcentaje;
-
-                    toolStripStatusLabel1.Text = p.Mensaje;
-                });
-
-
-           
+                // Grabar el documento completo
                 await service.GrabarOrdenVentaAsync(jObjectSap, progress);
-                await Task.Delay(100); // pequeña pausa para visualizar el avance (opcional)
 
-
+                await Task.Delay(100);
             }
         }
+
+        //private async Task ProcesarOrdenesAsync(string servidor, string user, string password, string bases, string empresa)
+        //{
+        //    foreach (DataGridViewRow row in dataGridView1.Rows)
+        //    {
+        //        bool seleccionado = row.Cells["Seleccionar"].Value != null &&
+        //                            Convert.ToBoolean(row.Cells["Seleccionar"].Value);
+        //        if (!seleccionado) continue;
+
+        //        var login = new Login_
+        //        {
+        //            url = servidor,
+        //            user = user,
+        //            password = password,
+        //            bases = bases
+        //        };
+
+
+
+
+
+        //            var service = new InvoiceServices(login);
+        //            var session = service.ObtenerSession();
+
+        //            var generator = new SapJsonOrderGenerator(servidor, session);
+
+        //            // 🔥 AQUÍ ESTÁ LA CORRECCIÓN
+        //            string jsonSap = await generator.GenerarJsonAsync(
+        //                ((DataRowView)row.DataBoundItem).Row
+        //            );
+
+
+
+
+        //            JObject jObjectSap = JObject.Parse(jsonSap);
+
+
+
+
+
+        //        var progress = new Progress<ProgresoProceso>(p =>
+        //        {
+        //            // Evita errores por valores fuera de rango
+        //            if (p.Porcentaje < progressBarFacturas.Minimum)
+        //                p.Porcentaje = progressBarFacturas.Minimum;
+
+        //            if (p.Porcentaje > progressBarFacturas.Maximum)
+        //                p.Porcentaje = progressBarFacturas.Maximum;
+
+        //            progressBarFacturas.Value = p.Porcentaje;
+
+        //            toolStripStatusLabel1.Text = p.Mensaje;
+        //        });
+
+
+
+        //        await service.GrabarOrdenVentaAsync(jObjectSap, progress);
+        //        await Task.Delay(100); // pequeña pausa para visualizar el avance (opcional)
+
+
+        //    }
+        //}
 
 
         //    private async Task ProcesarOrdenesAsync(
@@ -4001,6 +4383,207 @@ private async Task ProcesarPagosAsync_ParaleloControlado(
         //    }
 
 
+
+
+
+        /// <summary>
+        /// ///////////////////////////////
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        /// <returns></returns>
+        /// 
+
+        private async Task EliminarPagosAsync_ParaleloControlado(
+    string servidor,
+    string user,
+    string password,
+    string bases)
+        {
+            string connectionString = connectionStringSql;
+            var lista = new List<(int DocEntry, int DocNum)>();
+
+            // 1️⃣ Obtener pagos desde SQL
+            using (SqlConnection conn = new SqlConnection(connectionString))
+            {
+                await conn.OpenAsync();
+
+                using (SqlCommand cmd = new SqlCommand("sp_ObtenerDocEntryDocNum", conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+
+                    using (SqlDataReader dr = await cmd.ExecuteReaderAsync())
+                    {
+                        while (await dr.ReadAsync())
+                        {
+                            lista.Add((dr.GetInt32(0), dr.GetInt32(1)));
+                        }
+                    }
+                }
+            }
+
+            if (lista.Count == 0)
+            {
+                Console.WriteLine("No hay pagos para cancelar.");
+                return;
+            }
+
+            // 2️⃣ Login SAP
+     
+            int maxParalelo = 5;
+            var semaphore = new SemaphoreSlim(maxParalelo);
+            var tareas = new List<Task>();
+
+            try
+            {
+                foreach (var item in lista)
+                {
+                    await semaphore.WaitAsync();
+
+                    tareas.Add(Task.Run(async () =>
+                    {
+                        try
+                        {
+
+                            var login = new Login_
+                            {
+                                url = servidor,
+                                user = user,
+                                password = password,
+                                bases = bases
+                            };
+
+                            cl_login _conexion = new cl_login();
+                            string sessionId = _conexion.Cl_login(login);
+
+                            if (string.IsNullOrEmpty(sessionId))
+                            {
+                                Console.WriteLine("❌ No se pudo iniciar sesión en SAP.");
+                                return;
+                            }
+
+
+                            Console.WriteLine($"➡ Cancelando DocEntry={item.DocEntry}");
+
+                            string r = await _conexion.CancelarPagoRecibidoAsync(login, item.DocEntry, sessionId);
+
+                            if (r == "1")
+                            {
+                                Console.WriteLine($"✅ Cancelado DocEntry={item.DocEntry}");
+
+                                // 3️⃣ CONSULTAR EL PAGO
+                                string jsonPago = await _conexion.ConsultarPagoAsync(login, item.DocEntry, sessionId);
+
+                                if (!string.IsNullOrEmpty(jsonPago))
+                                {
+                                    JObject pago = JObject.Parse(jsonPago);
+
+                                    string cancelado = pago["Canceled"]?.ToString();
+                                    int? docEntryFactura = null;
+
+                                    if (pago["PaymentInvoices"] != null &&
+                                        pago["PaymentInvoices"].HasValues)
+                                    {
+                                        docEntryFactura = (int?)pago["PaymentInvoices"][0]["DocEntry"];
+                                    }
+
+                                    // 4️⃣ GUARDAR EN SQL
+                                    using (SqlConnection conn2 = new SqlConnection(connectionString))
+                                    {
+                                        await conn2.OpenAsync();
+
+                                        using (SqlCommand cmd2 = new SqlCommand("sp_InsertarPagoCanceladoLog", conn2))
+                                        {
+                                            cmd2.CommandType = CommandType.StoredProcedure;
+
+                                            cmd2.Parameters.AddWithValue("@DocEntryPago", item.DocEntry);
+                                            cmd2.Parameters.AddWithValue("@DocNumPago", item.DocNum);
+                                            cmd2.Parameters.AddWithValue("@DocEntryFactura", (object)docEntryFactura ?? DBNull.Value);
+                                            cmd2.Parameters.AddWithValue("@CanceladoSAP", cancelado);
+
+                                            await cmd2.ExecuteNonQueryAsync();
+                                        }
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                Console.WriteLine($"⚠ No se pudo cancelar DocEntry={item.DocEntry}");
+                            }
+                            await LogoutSAPAsync(login, sessionId);
+                            await Task.Delay(50);
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"❌ Error DocEntry {item.DocEntry}: {ex.Message}");
+                        }
+                        finally
+                        {
+                            semaphore.Release();
+                        }
+                    }));
+                }
+
+                await Task.WhenAll(tareas);
+            }
+            finally
+            {
+                // 5️⃣ Logout SIEMPRE
+               
+                Console.WriteLine("🔒 Sesión SAP cerrada.");
+            }
+        }
+
+
+
+
+
+        public List<int> ExtraerDocEntryFacturas(string json)
+        {
+            var lista = new List<int>();
+
+            JObject obj = JObject.Parse(json);
+            var invoices = obj["PaymentInvoices"];
+
+            if (invoices == null)
+                return lista;
+
+            foreach (var inv in invoices)
+            {
+                int docEntryFactura = (int)inv["DocEntry"];
+                lista.Add(docEntryFactura);
+            }
+
+            return lista;
+        }
+
+
+        private async Task GuardarPagoCanceladoSqlAsync(
+    int docEntryPago,
+    int docNumPago,
+    int docEntryFactura,
+    string canceladoSAP)
+        {
+            using (SqlConnection conn = new SqlConnection(connectionStringSql))
+            {
+                await conn.OpenAsync();
+
+                using (SqlCommand cmd = new SqlCommand("sp_InsertarPagoCanceladoLog", conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+
+                    cmd.Parameters.AddWithValue("@DocEntryPago", docEntryPago);
+                    cmd.Parameters.AddWithValue("@DocNumPago", docNumPago);
+                    cmd.Parameters.AddWithValue("@DocEntryFactura", docEntryFactura);
+                    cmd.Parameters.AddWithValue("@CanceladoSAP", canceladoSAP);
+
+                    await cmd.ExecuteNonQueryAsync();
+                }
+            }
+        }
+
+
+        /////////////////////
         private async Task BtnBuscar_ClickAsync(object sender, EventArgs e)
         {
             try

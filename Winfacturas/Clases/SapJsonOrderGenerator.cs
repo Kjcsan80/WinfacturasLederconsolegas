@@ -8,6 +8,7 @@ using Newtonsoft.Json.Linq;
 using System.IO;
 using System.Net;
 using System.Threading.Tasks;
+using System.Drawing.Imaging;
 
 namespace Lederconsole.Modelos
 {
@@ -99,8 +100,9 @@ namespace Lederconsole.Modelos
                 CostingCode = row["OcrCode"].ToString(),
                 CostingCode2 = row["OcrCode2"].ToString(),
                 U_EXX_ESTA = row["OcrCode"].ToString(),
-                U_EXX_TURNO = row["idturno"].ToString()
-              
+                U_EXX_TURNO = row["idturno"].ToString(),
+               
+
 
             });
 
@@ -140,13 +142,17 @@ namespace Lederconsole.Modelos
             string taxCode = row["TaxCode"]?.ToString();
             string sucursal = row["OcrCode"]?.ToString();
             string departamento = row["OcrCode2"]?.ToString();
+            string placa = row["U_EXX_Placa"]?.ToString();
+            string  estacion = row["U_EXX_STC"].ToString();
+            string  consecutivo = row["idfactura"].ToString();
+            string turno = row["idturno"].ToString();
 
             var hijos = await ObtenerHijosBOMAsync(
                 itemCode,
                 quantity,
                 warehouse, _sessionId,
                 sucursal,
-                departamento);
+                departamento,consecutivo,placa,estacion);
 
             if (hijos.Any())
             {
@@ -160,6 +166,11 @@ namespace Lederconsole.Modelos
                     ["VatGroup"] = taxCode,
                     ["CostingCode"] = sucursal,
                     ["CostingCode2"] = departamento,
+                    ["U_EXX_Placa"] = placa,
+                    ["U_EXX_STC"]=estacion,
+                    ["U_EXX_CONS"]=consecutivo,
+                    ["U_EXX_ESTA"] = sucursal,
+                    ["U_EXX_TURNO"]=turno,
                     ["TreeType"] = "iSalesTree"
                 });
 
@@ -178,10 +189,96 @@ namespace Lederconsole.Modelos
                     ["WarehouseCode"] = warehouse,
                     ["VatGroup"] = taxCode,
                     ["CostingCode"] = sucursal,
-                    ["CostingCode2"] = departamento
+                    ["CostingCode2"] = departamento,
+                    ["U_EXX_Placa"] = placa,
+                    ["U_EXX_STC"] = estacion,
+                    ["U_EXX_CONS"] = consecutivo,
+                    ["U_EXX_ESTA"] = sucursal,
+                    ["U_EXX_TURNO"] = turno,
                 });
             }
 
+            return JsonConvert.SerializeObject(order, Formatting.Indented);
+        }
+
+        public async Task<string> GenerarJsonAsync(List<DataRow> rows)
+        {
+            if (rows == null || rows.Count == 0) return null;
+
+            var firstRow = rows.First();
+
+            var order = new JObject
+            {
+                ["Series"] = firstRow["series"]?.ToString(),
+                ["CardCode"] = firstRow["CardCode"]?.ToString(),
+                ["DocDate"] = Convert.ToDateTime(firstRow["DocDate"]).ToString("yyyy-MM-dd"),
+                ["DocDueDate"] = DateTime.Now.ToString("yyyy-MM-dd"),
+                ["TaxDate"] = Convert.ToDateTime(firstRow["DocDate"]).ToString("yyyy-MM-dd"),
+                ["Comments"] = "Orden creada desde Api Zencillo",
+                ["NumAtCard"] = firstRow["ClaveUnica"]?.ToString(),
+                ["DocumentLines"] = new JArray()
+            };
+
+            var documentLines = (JArray)order["DocumentLines"];
+
+            foreach (var row in rows)
+            {
+                string itemCode = row["ItemCode"]?.ToString();
+                decimal quantity = Convert.ToDecimal(row["Quantity"]);
+                decimal price = Convert.ToDecimal(row["UnitPrice"]);
+                string warehouse = row["WarehouseCode"]?.ToString();
+                string taxCode = row["TaxCode"]?.ToString();
+                string sucursal = row["OcrCode"]?.ToString();
+                string departamento = row["OcrCode2"]?.ToString();
+                string placa = row["U_EXX_Placa"]?.ToString();
+                string estacion = row["U_EXX_STC"]?.ToString();
+                string consecutivo = row["idfactura"]?.ToString();
+                string turno = row["idturno"]?.ToString();
+
+                var hijos = await ObtenerHijosBOMAsync(itemCode, quantity, warehouse, _sessionId, sucursal, departamento, consecutivo, placa,estacion);
+
+                if (hijos.Any())
+                {
+                    // PADRE BOM
+                    documentLines.Add(new JObject
+                    {
+                        ["ItemCode"] = itemCode,
+                        ["Quantity"] = quantity,
+                        ["Price"] = price,
+                        ["WarehouseCode"] = warehouse,
+                        ["VatGroup"] = taxCode,
+                        ["CostingCode"] = sucursal,
+                        ["CostingCode2"] = departamento,
+                        ["U_EXX_Placa"] = placa,
+                        ["U_EXX_STC"] = estacion,
+                        ["U_EXX_CONS"] = consecutivo,
+                        ["U_EXX_ESTA"] = sucursal,
+                        ["U_EXX_TURNO"] = turno,
+                        ["TreeType"] = "iSalesTree"
+                    });
+                    // HIJOS
+                    foreach (var hijo in hijos) documentLines.Add(hijo);
+                }
+                else
+                {
+                    // ITEM NORMAL
+                    documentLines.Add(new JObject
+                    {
+                        ["ItemCode"] = itemCode,
+                        ["Quantity"] = quantity,
+                        ["Price"] = price,
+                        ["WarehouseCode"] = warehouse,
+                        ["VatGroup"] = taxCode,
+                        ["CostingCode"] = sucursal,
+                        ["CostingCode2"] = departamento,
+                        ["U_EXX_Placa"] = placa,
+                        ["U_EXX_STC"] = estacion,
+                        ["U_EXX_CONS"] = consecutivo, // Siguiendo tu regla de negocio
+                        ["U_EXX_ESTA"] = sucursal,
+                        ["U_EXX_TURNO"] = turno
+                    });
+                }
+            }
             return JsonConvert.SerializeObject(order, Formatting.Indented);
         }
 
@@ -271,7 +368,8 @@ namespace Lederconsole.Modelos
           string warehousePadre,
           string sessionId,
           string sucursal,
-          string departamento)
+          string departamento,string consecutivo,string placa,string estacion
+            )
         {
             var lista = new List<JObject>();
 
@@ -312,6 +410,9 @@ namespace Lederconsole.Modelos
                             ["WarehouseCode"] = warehousePadre,
                             ["CostingCode"] = sucursal,
                             ["CostingCode2"] = departamento,
+                            ["U_EXX_Placa"] = placa,
+                            ["U_EXX_CONS"] = consecutivo,
+                            ["U_EXX_STC"] = estacion,
                             ["TreeType"] = "iIngredient"
                         });
                     }

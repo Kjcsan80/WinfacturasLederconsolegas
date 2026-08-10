@@ -203,6 +203,100 @@ namespace Winfacturas.Clases
         /// <param name="factura">Factura en formato JObject</param>
         /// <param name="session">ID de sesión SAP válido</param>
         /// <param name="empresaInt">1=ICG, 0=otra empresa</param>
+        /// 
+
+        /* codigo cambiado antes del 03072026*/
+        //public async Task ProcesarFacturaInternaAsync(JObject factura, string session, int empresaInt)
+        //{
+        //    if (factura == null)
+        //        throw new ArgumentNullException(nameof(factura));
+
+        //    string numAtCard = factura["NumAtCard"]?.ToString() ?? "SIN_NUM";
+        //    string consecutivo = factura["DocumentLines"]?.First?["U_EXX_CONS"]?.ToString() ?? "";
+
+        //    // Creamos un array con la factura para enviarla al batch SAP
+        //    var arrayFactura = new JArray(factura);
+
+        //    // 🔹 Verificar si algún ítem es BOM de venta
+        //    foreach (var line in factura["DocumentLines"])
+        //    {
+        //        string itemCode = line["ItemCode"]?.ToString();
+        //        if (!string.IsNullOrWhiteSpace(itemCode))
+        //        {
+        //            bool esBOM = await EsBOMVentaAsync(itemCode,session); // método que valida BOM
+        //            line["EsBOM"] = esBOM; // agregamos propiedad para referencia
+        //            Console.WriteLine($"Item {itemCode} → EsBOM: {esBOM}");
+        //        }
+        //    }
+
+        //    // 🔹 Enviar factura al batch de SAP
+        //    string respuesta = await _conexion.BusinessInvoiceBatch(_login, arrayFactura, session);
+        //    if (string.IsNullOrWhiteSpace(respuesta))
+        //        throw new Exception($"Respuesta SAP vacía ({numAtCard})");
+
+        //    // 🔹 Parsear respuesta del batch
+        //    var result = BatchParser.ParseBatchResponse(respuesta);
+
+        //    // 🔹 Insertar facturas exitosas en la cola de pagos
+        //    foreach (var ok in result.SuccessInvoices)
+        //    {
+        //        await _colaPagos.InsertarFacturaPendientePagoAsync(
+        //            ok.NumAtCard,
+        //            empresaInt,
+        //            factura["CardCode"]?.ToString(),
+        //            ok.DocTotal,
+        //            DateTime.Parse(factura["TaxDate"]?.ToString() ?? DateTime.Now.ToString()),
+        //            factura["PaymentType"]?.ToString(),
+        //            int.Parse(ok.DocEntry),
+        //            factura["U_EXX_PV"]?.ToString(),
+        //            consecutivo
+        //        );
+
+        //        Console.WriteLine($"🟢 Factura {ok.NumAtCard} encolada");
+        //    }
+
+        //    // 🔹 Reportar errores de SAP
+        //    foreach (var err in result.ErrorMessages)
+        //    {
+        //        if (err.Contains("(160) El Establecimiento, Punto de Emision y Secuencial, ya se encuentra ingresado"))
+        //        {
+        //            Console.WriteLine($"❌ SAP error {numAtCard}: {err}");
+
+        //            string ruta = @"C:\Desarrollo\archivo.txt";
+        //            string texto = numAtCard ;
+
+        //            // Agrega el texto sin borrar lo anterior
+        //            File.AppendAllText(ruta, texto + Environment.NewLine);
+
+
+
+        //        }
+        //        else {
+        //            string texto = "";
+        //            string ruta = "";  
+        //            if (empresaInt == 0)
+        //            {
+        //                ruta = ruta + @"C:\Desarrollo\zencillo_archivoinventario.txt";
+        //                texto = numAtCard + "    " + err + "    " + arrayFactura;
+        //            }
+        //            else {
+        //                ruta = ruta + @"C:\Desarrollo\ICG_archivoinventario.txt";
+        //                texto =   numAtCard + "    " + err + "    " + arrayFactura;
+        //            }
+
+
+        //                // Agrega el texto sin borrar lo anterior
+        //                File.AppendAllText(ruta, texto + Environment.NewLine);
+        //            await GmailHelper.SendBatchResponseViaGmailAsync($"❌ SAP error {numAtCard}: {err} : {arrayFactura}");
+        //        }
+
+
+
+        //    }
+        //}
+
+        /* fin de codigo cambiado 03072026*/
+
         public async Task ProcesarFacturaInternaAsync(JObject factura, string session, int empresaInt)
         {
             if (factura == null)
@@ -211,30 +305,31 @@ namespace Winfacturas.Clases
             string numAtCard = factura["NumAtCard"]?.ToString() ?? "SIN_NUM";
             string consecutivo = factura["DocumentLines"]?.First?["U_EXX_CONS"]?.ToString() ?? "";
 
-            // Creamos un array con la factura para enviarla al batch SAP
             var arrayFactura = new JArray(factura);
 
-            // 🔹 Verificar si algún ítem es BOM de venta
-            foreach (var line in factura["DocumentLines"])
+            // Verificar BOM
+            foreach (JObject line in factura["DocumentLines"])
             {
                 string itemCode = line["ItemCode"]?.ToString();
-                if (!string.IsNullOrWhiteSpace(itemCode))
-                {
-                    bool esBOM = await EsBOMVentaAsync(itemCode,session); // método que valida BOM
-                    line["EsBOM"] = esBOM; // agregamos propiedad para referencia
-                    Console.WriteLine($"Item {itemCode} → EsBOM: {esBOM}");
-                }
+
+                if (string.IsNullOrWhiteSpace(itemCode))
+                    continue;
+
+                bool esBOM = await EsBOMVentaAsync(itemCode, session);
+                line["EsBOM"] = esBOM;
+
+                Console.WriteLine($"Item {itemCode} → EsBOM: {esBOM}");
             }
 
-            // 🔹 Enviar factura al batch de SAP
+            // Enviar a SAP
             string respuesta = await _conexion.BusinessInvoiceBatch(_login, arrayFactura, session);
+
             if (string.IsNullOrWhiteSpace(respuesta))
                 throw new Exception($"Respuesta SAP vacía ({numAtCard})");
 
-            // 🔹 Parsear respuesta del batch
             var result = BatchParser.ParseBatchResponse(respuesta);
 
-            // 🔹 Insertar facturas exitosas en la cola de pagos
+            // Facturas exitosas
             foreach (var ok in result.SuccessInvoices)
             {
                 await _colaPagos.InsertarFacturaPendientePagoAsync(
@@ -246,40 +341,43 @@ namespace Winfacturas.Clases
                     factura["PaymentType"]?.ToString(),
                     int.Parse(ok.DocEntry),
                     factura["U_EXX_PV"]?.ToString(),
-                    consecutivo
-                );
+                    consecutivo);
 
                 Console.WriteLine($"🟢 Factura {ok.NumAtCard} encolada");
             }
 
-            // 🔹 Reportar errores de SAP
-            foreach (var err in result.ErrorMessages)
+            string rutaTxt = empresaInt == 0
+                ? @"C:\Desarrollo\zencillo_archivoinventario.txt"
+                : @"C:\Desarrollo\ICG_archivoinventario.txt";
+
+            string rutaExcel = empresaInt == 0
+                ? @"C:\Desarrollo\zencillo_archivoinventario.xlsx"
+                : @"C:\Desarrollo\ICG_archivoinventario.xlsx";
+
+            // Errores SAP
+            foreach (string err in result.ErrorMessages)
             {
+                Console.WriteLine($"❌ SAP error {numAtCard}: {err}");
+
+                ExcelHelper.AgregarErrorExcel(rutaExcel, factura, err);
+
                 if (err.Contains("(160) El Establecimiento, Punto de Emision y Secuencial, ya se encuentra ingresado"))
                 {
-                    Console.WriteLine($"❌ SAP error {numAtCard}: {err}");
+                    File.AppendAllText(@"C:\Desarrollo\archivo.txt",
+                        numAtCard + Environment.NewLine);
 
-                    string ruta = @"C:\Desarrollo\archivo.txt";
-                    string texto = numAtCard ;
-
-                    // Agrega el texto sin borrar lo anterior
-                    File.AppendAllText(ruta, texto + Environment.NewLine);
-
-                }
-                else {
-
-                    string ruta = @"C:\Desarrollo\archivoinventario.txt";
-                    string texto = numAtCard + "    " +  err + "    " + arrayFactura;
-
-                    // Agrega el texto sin borrar lo anterior
-                    File.AppendAllText(ruta, texto + Environment.NewLine);
-                    await GmailHelper.SendBatchResponseViaGmailAsync($"❌ SAP error {numAtCard}: {err} : {arrayFactura}");
+                    continue;
                 }
 
+                File.AppendAllText(
+                    rutaTxt,
+                    $"{numAtCard}    {err}    {arrayFactura}{Environment.NewLine}");
 
-               
+                await GmailHelper.SendBatchResponseViaGmailAsync(
+                    $"❌ SAP error {numAtCard}: {err}\n\n{arrayFactura}");
             }
         }
+
 
 
         /// <summary>
@@ -1069,8 +1167,28 @@ namespace Winfacturas.Clases
 
                 totalAsignado += monto;
 
-                if (!string.Equals(config.TipoPago, "TARJETA", StringComparison.OrdinalIgnoreCase))
+              
+
+                if (config.TipoPago.ToUpperInvariant().Contains("TARJETA"))
                 {
+                    lstcreditcard.Add(new CL_PaymentCreditCard
+                    {
+                        CreditCard = config.CreditCardId,
+                        CreditAcct = config.CuentaContable,
+                        CreditCardNumber = cabecerapago.CardCode,
+                        CardValidUntil = DateTime.Now.AddYears(2),
+                        VoucherNum = cabecerapago.CardCode,
+                        CreditSum = monto,
+                        UTipoCompSRI = "18",
+                        UCxsNumVoucher = cabecerapago.CardCode,
+                        UCxsAutVoucher = cabecerapago.CardCode,
+                        UCxsNumLote = "L" + cabecerapago.CardCode
+                    });
+                }
+                else {
+
+                    if (!string.Equals(config.TipoPago, "TARJETA", StringComparison.OrdinalIgnoreCase))
+                    {
                         switch (config.TipoPago.ToUpperInvariant())
                         {
                             case "EFECTIVO":
@@ -1089,24 +1207,14 @@ namespace Winfacturas.Clases
                                 break;
 
                         }
+                    }
                 }
-
-                if (config.TipoPago.ToUpperInvariant().Contains("TARJETA"))
-                {
-                    lstcreditcard.Add(new CL_PaymentCreditCard
-                    {
-                        CreditCard = config.CreditCardId,
-                        CreditAcct = config.CuentaContable,
-                        CreditCardNumber = cabecerapago.CardCode,
-                        CardValidUntil = DateTime.Now.AddYears(2),
-                        VoucherNum = cabecerapago.CardCode,
-                        CreditSum = monto,
-                        UTipoCompSRI = "18",
-                        UCxsNumVoucher = cabecerapago.CardCode,
-                        UCxsAutVoucher = cabecerapago.CardCode,
-                        UCxsNumLote = "L" + cabecerapago.CardCode
-                    });
-                }
+            
+            
+            
+            
+            
+            
             }
 
             if (totalAsignado <= 0)

@@ -809,7 +809,7 @@ namespace Winfacturas
             {
                 Console.WriteLine("X Error: No se pudo iniciar sesión en SAP.");
                 return "0";
-            }
+            } 
 
             try
             {
@@ -959,6 +959,99 @@ namespace Winfacturas
             }
         }
 
+        public async Task<string> ConsultarPagoAsync(
+    Login_ cl,
+    int pagoDocEntry,
+    string sessionId)
+        {
+            string url = cl.url + "/b1s/v1/IncomingPayments(" + pagoDocEntry + ")";
+
+            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
+            request.Method = "GET";
+            request.ContentType = "application/json";
+            request.Accept = "application/json";
+            request.Headers.Add("Cookie", "B1SESSION=" + sessionId);
+            request.ServerCertificateValidationCallback +=
+                (a, b, c, d) => true;
+
+            using (HttpWebResponse response =
+                   (HttpWebResponse)await request.GetResponseAsync())
+            {
+                using (StreamReader reader =
+                       new StreamReader(response.GetResponseStream()))
+                {
+                    return await reader.ReadToEndAsync();
+                }
+            }
+        }
+
+
+        public async Task<string> CancelarPagoRecibidoAsync(
+    Login_ cl,
+    int docEntry,
+    string sessionId)
+        {
+            string cancelUrl = cl.url + $"/b1s/v1/IncomingPayments({docEntry})/Cancel";
+
+            try
+            {
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(cancelUrl);
+                request.Method = "POST";
+                request.KeepAlive = true;
+                request.ContentType = "application/json";
+                request.Accept = "application/json";
+                request.Headers.Add("Cookie", $"B1SESSION={sessionId}");
+                request.ServerCertificateValidationCallback +=
+                    (sender, certificate, chain, sslPolicyErrors) => true;
+
+                request.ServicePoint.Expect100Continue = false;
+
+                // Body vacío requerido por Service Layer
+                using (var streamWriter = new StreamWriter(request.GetRequestStream()))
+                {
+                    streamWriter.Write("{}");
+                    streamWriter.Flush();
+                    streamWriter.Close();
+                }
+
+                using (HttpWebResponse response = (HttpWebResponse)await request.GetResponseAsync())
+                {
+                    string result = "";
+                    using (var streamReader = new StreamReader(response.GetResponseStream()))
+                    {
+                        result = streamReader.ReadToEnd();
+                    }
+
+                    if (response.StatusCode == HttpStatusCode.NoContent ||
+                        response.StatusCode == HttpStatusCode.OK)
+                    {
+                        Console.WriteLine($"Pago {docEntry} cancelado correctamente.");
+                        return "1";
+                    }
+                    else
+                    {
+                        Console.WriteLine("Error al cancelar pago. Status: " + response.StatusCode);
+                        return "0";
+                    }
+                }
+            }
+            catch (WebException ex)
+            {
+                using (var errorResponse = (HttpWebResponse)ex.Response)
+                using (var reader = new StreamReader(errorResponse.GetResponseStream()))
+                {
+                    string errorText = reader.ReadToEnd();
+                    Console.WriteLine("Error SAP: " + errorText);
+                }
+
+                return "0";
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Error general: " + ex.Message);
+                return "0";
+            }
+        }
 
 
 
